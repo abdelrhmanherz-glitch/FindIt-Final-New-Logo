@@ -1,0 +1,3 @@
+.cat-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.cat-chip{border:1px solid var(--border);background:transparent;color:inherit;padding:8px 14px;border-radius:999px;font-size:14px;cursor:pointer}
+.cat-chip.active{background:var(--aqua);color:#06101f;border-color:var(--aqua);font-weight:700}
