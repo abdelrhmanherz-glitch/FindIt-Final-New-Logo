@@ -1,5 +1,13 @@
 const fs=require('node:fs');const path=require('node:path');const file=path.join(__dirname,'../data/db.json');
 const seed={users:[],items:[{id:'sample-1',title:'Black wireless headphones',category:'Electronics',type:'lost',location:'Engineering Building',description:'Black over-ear headphones in a soft case',date:'2026-11-02',owner:'demo',status:'open',createdAt:'2026-11-02T10:00:00Z'},{id:'sample-2',title:'Blue water bottle',category:'Accessories',type:'found',location:'Main Library',description:'Reusable blue bottle left by study desks',date:'2026-11-03',owner:'demo',status:'open',createdAt:'2026-11-03T10:00:00Z'},{id:'sample-3',title:'Silver house keys',category:'Keys',type:'found',location:'Campus Cafe',description:'Small ring with two keys',date:'2026-11-04',owner:'demo',status:'open',createdAt:'2026-11-04T10:00:00Z'}],activity:[]};
+const SU=(process.env.SUPABASE_URL||'').replace(/\/+$/,''),SK=process.env.SUPABASE_KEY||'';
+const remote=!!(SU&&SK);
+const H={apikey:SK,Authorization:'Bearer '+SK,'Content-Type':'application/json'};
 function load(){if(!fs.existsSync(file)){fs.mkdirSync(path.dirname(file),{recursive:true});const sf=path.join(__dirname,'../seed.json');fs.writeFileSync(file,fs.existsSync(sf)?fs.readFileSync(sf,'utf8'):JSON.stringify(seed,null,2))}return JSON.parse(fs.readFileSync(file,'utf8'))}
-function save(db){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(db,null,2));fs.renameSync(tmp,file)}
-module.exports={load,save};
+let timer=null,pending=null,busy=false;
+async function push(){if(busy||!pending)return;busy=true;const body=pending;pending=null;try{const r=await fetch(SU+'/rest/v1/findit_store',{method:'POST',headers:Object.assign({},H,{Prefer:'resolution=merge-duplicates'}),body:JSON.stringify({id:'main',data:body})});if(!r.ok)console.error('Supabase save failed',r.status,await r.text())}catch(e){console.error('Supabase save error',e.message)}busy=false;if(pending)push()}
+function save(db){const tmp=file+'.tmp';fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(tmp,JSON.stringify(db,null,2));fs.renameSync(tmp,file);if(!remote)return;pending=db;clearTimeout(timer);timer=setTimeout(push,700)}
+async function init(){if(!remote){console.log('Supabase not set: using local file only');return}
+try{const r=await fetch(SU+'/rest/v1/findit_store?id=eq.main&select=data',{headers:H});if(!r.ok){console.error('Supabase read failed',r.status,await r.text());return}
+const rows=await r.json();if(rows.length&&rows[0].data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(rows[0].data,null,2));console.log('Loaded data from Supabase')}else{pending=load();await push();console.log('Supabase was empty: uploaded starting data')}}catch(e){console.error('Supabase init error',e.message)}}
+module.exports={load,save,init};
