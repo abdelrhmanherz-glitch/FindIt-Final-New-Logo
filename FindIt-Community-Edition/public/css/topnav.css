@@ -19,7 +19,8 @@
 .sidebar{padding:6px 10px;gap:8px}
 .sidebar .brand span span small{display:none}
 .sidebar .brand{font-size:18px;gap:8px}
-.sidebar .side-bottom{display:none}
+.sidebar .side-bottom{display:flex}
+  .sidebar .admin-link{margin:0;padding:7px 10px;font-size:11px}
 .sidebar .nav{padding:8px 9px}
 .sidebar .nav b{font-size:11px}
 .topbar{height:56px;padding:0 12px}
