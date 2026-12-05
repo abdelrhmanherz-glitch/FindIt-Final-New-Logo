@@ -1,6 +1,10 @@
 /* FindIt: translates leftover English UI text to Turkish when the language is TR. */
 (function () {
   'use strict';
+  var CATFIX={'Elektronik':'Electronics','Aksesuarlar':'Accessories','Anahtarlar':'Keys','Çantalar':'Bags','Belgeler':'Documents','Diğer':'Other'};
+  function fixOpts(){document.querySelectorAll('option:not([value])').forEach(function(o){var t=o.textContent.trim();o.setAttribute('value',Object.prototype.hasOwnProperty.call(CATFIX,t)?CATFIX[t]:t);});}
+  new MutationObserver(fixOpts).observe(document.documentElement,{childList:true,subtree:true});
+  fixOpts();
   var P = [
     // [english, turkish, optional older turkish text to also fix]
     ['COMMUNITY FEEDBACK', 'TOPLULUK GERİ BİLDİRİMİ'],
