@@ -1,0 +1,65 @@
+// server/proofs.js : ownership proof comments for FOUND items
+// A found item's contact details stay hidden from /api/items.
+// A signed-in user who lost the item writes a proof comment.
+// The finder (item owner, or admin) marks it correct or wrong.
+// On correct: the claimer sees the finder's contact, the finder sees the claimer's account email.
+module.exports = async function (route, req, res, db, h) {
+  const { json, body, save, crypto, user, activity } = h;
+  const hide = it => {
+    if (it.type !== 'found') return it;
+    const { contactEmail, contactPhone, ...rest } = it;
+    return { ...rest, hasContact: Boolean(it.contactEmail || it.contactPhone) };
+  };
+  if (route === '/api/items' && req.method === 'GET') {
+    json(res, 200, db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide));
+    return true;
+  }
+  const m = route.match(/^\/api\/items\/([^/]+)\/proofs$/);
+  if (m) {
+    if (!user) { json(res, 401, { error: 'Please sign in' }); return true; }
+    const item = db.items.find(x => x.id === m[1]);
+    if (!item) { json(res, 404, { error: 'Item not found' }); return true; }
+    db.proofs = db.proofs || [];
+    const isOwner = item.owner === user.id || user.role === 'admin';
+    if (req.method === 'GET') {
+      const list = db.proofs
+        .filter(p => p.itemId === item.id && (isOwner ? (p.status === 'pending' || p.status === 'accepted') : p.userId === user.id))
+        .map(p => {
+          const o = { id: p.id, text: p.text, status: p.status, userName: p.userName, date: p.date };
+          if (p.status === 'accepted' && p.userId === user.id) { o.contactEmail = item.contactEmail || ''; o.contactPhone = item.contactPhone || ''; }
+          if (p.status === 'accepted' && isOwner) { const c = db.users.find(u => u.id === p.userId); o.claimerEmail = c ? c.email : ''; }
+          return o;
+        });
+      json(res, 200, { isOwner, proofs: list });
+      return true;
+    }
+    if (req.method === 'POST') {
+      if (item.owner === user.id) { json(res, 400, { error: 'This is your own post' }); return true; }
+      if (item.type !== 'found') { json(res, 400, { error: 'Proofs are for found items only' }); return true; }
+      const b = await body(req), text = String(b.text || '').trim();
+      if (text.length < 5 || text.length > 400) { json(res, 400, { error: 'Write 5 to 400 characters' }); return true; }
+      const mine = db.proofs.filter(p => p.itemId === item.id && p.userId === user.id);
+      if (mine.some(p => p.status === 'pending' || p.status === 'accepted')) { json(res, 400, { error: 'You already sent a proof' }); return true; }
+      if (mine.filter(p => p.status === 'wrong').length >= 3) { json(res, 400, { error: 'Too many wrong proofs' }); return true; }
+      db.proofs.push({ id: crypto.randomUUID(), itemId: item.id, userId: user.id, userName: user.name, text, status: 'pending', date: new Date().toISOString() });
+      save(db);
+      json(res, 201, { ok: true });
+      return true;
+    }
+  }
+  const d = route.match(/^\/api\/proofs\/([^/]+)\/(accept|reject)$/);
+  if (d && req.method === 'POST') {
+    if (!user) { json(res, 401, { error: 'Please sign in' }); return true; }
+    const p = (db.proofs || []).find(x => x.id === d[1]);
+    const item = p && db.items.find(x => x.id === p.itemId);
+    if (!p || !item) { json(res, 404, { error: 'Not found' }); return true; }
+    if (item.owner !== user.id && user.role !== 'admin') { json(res, 403, { error: 'Only the finder can decide' }); return true; }
+    if (p.status !== 'pending') { json(res, 400, { error: 'Already decided' }); return true; }
+    p.status = d[2] === 'accept' ? 'accepted' : 'wrong';
+    if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
+    save(db);
+    json(res, 200, { ok: true });
+    return true;
+  }
+  return false;
+};
