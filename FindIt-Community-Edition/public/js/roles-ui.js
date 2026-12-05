@@ -1,5 +1,5 @@
 (function(){
-var TX={en:{type:'Login type',admin:'Admin',student:'Student',guest:'Guest',sno:'Student number',phone:'Phone number',fail:'Request failed',forgot:'Forgot password?',send:'Send code',code:'Code from email',np:'New password (min 8)',save:'Change password',back:'Back',email:'Email address',done:'Password changed. You can sign in now.'},tr:{type:'Giris turu',admin:'Admin',student:'Ogrenci',guest:'Misafir',sno:'Ogrenci numarasi',phone:'Telefon numarasi',fail:'Istek basarisiz',forgot:'Sifremi unuttum',send:'Kod gonder',code:'E-postadaki kod',np:'Yeni sifre (en az 8)',save:'Sifreyi degistir',back:'Geri',email:'E-posta adresi',done:'Sifre degisti. Simdi giris yapabilirsiniz.'}};
+var TX={en:{type:'Login type',admin:'Admin',student:'Student',guest:'Guest',sno:'Student number',phone:'Phone number',fail:'Request failed',forgot:'Forgot password?',send:'Send code',code:'Code from email',np:'New password (min 8)',save:'Change password',back:'Back',email:'Email address',done:'Password changed. You can sign in now.',vcode:'Verification code',verify:'Activate account'},tr:{type:'Giris turu',admin:'Admin',student:'Ogrenci',guest:'Misafir',sno:'Ogrenci numarasi',phone:'Telefon numarasi',fail:'Istek basarisiz',forgot:'Sifremi unuttum',send:'Kod gonder',code:'E-postadaki kod',np:'Yeni sifre (en az 8)',save:'Sifreyi degistir',back:'Geri',email:'E-posta adresi',done:'Sifre degisti. Simdi giris yapabilirsiniz.',vcode:'Dogrulama kodu',verify:'Hesabi ac'}};
 function L(){return localStorage.getItem('fi-lang')==='tr'?'tr':'en'}
 function fieldHtml(label,name,type,extra){return '<div class="form-group fi-role-f" data-for="'+name+'"><label>'+label+'</label><input class="field" name="'+name+'" type="'+type+'" '+(extra||'')+'></div>'}
 function upgrade(form){
@@ -19,12 +19,24 @@ function sync(){var k=sel.value;form.querySelectorAll('.fi-role-f').forEach(func
 sel.addEventListener('change',sync);sync()}
 function post(path,d){return fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j})})}
 function msg(j){return(L()==='tr'&&j.error_tr)?j.error_tr:(j.error||TX[L()].fail)}
-function forgotView(form){
+function verifyView(form,email,notice){
+var t=TX[L()];form.style.display='none';
+var v=document.createElement('div');v.className='fi-verify';
+v.innerHTML='<div class="form-group"><label>'+t.email+'</label><input class="field" id="fiVE" type="email" readonly></div><div class="form-group"><label>'+t.vcode+'</label><input class="field" id="fiVC" inputmode="numeric" maxlength="6"></div><p class="fi-vm" style="font-size:13px;margin:8px 0"></p><button type="button" class="btn" id="fiVB" style="width:100%">'+t.verify+'</button><a href="#" id="fiVX" style="display:block;margin:10px 0;font-size:14px">'+t.back+'</a>';
+form.parentNode.insertBefore(v,form.nextSibling);
+v.querySelector('#fiVE').value=email;
+var m=v.querySelector('.fi-vm');if(notice)m.textContent=notice;
+v.querySelector('#fiVX').addEventListener('click',function(e){e.preventDefault();v.remove();form.style.display=''});
+v.querySelector('#fiVB').addEventListener('click',function(){m.textContent='';post('verify',{email:email,code:v.querySelector('#fiVC').value}).then(function(j){sessionStorage.setItem('fi-token',j.token);location.reload()}).catch(function(j){m.textContent=msg(j)})})}
+function forgotView(form,email,startStep,notice){
 var t=TX[L()];form.style.display='none';
 var v=document.createElement('div');v.className='fi-forgot';
 v.innerHTML='<div class="form-group"><label>'+t.email+'</label><input class="field" id="fiFE" type="email"></div><div class="fi-s2" style="display:none"><div class="form-group"><label>'+t.code+'</label><input class="field" id="fiFC" inputmode="numeric" maxlength="6"></div><div class="form-group"><label>'+t.np+'</label><input class="field" id="fiFP" type="password"></div></div><p class="fi-fm" style="font-size:13px;margin:8px 0"></p><button type="button" class="btn" id="fiFB" style="width:100%">'+t.send+'</button><a href="#" id="fiFX" style="display:block;margin:10px 0;font-size:14px">'+t.back+'</a>';
 form.parentNode.insertBefore(v,form.nextSibling);
-var m=v.querySelector('.fi-fm'),b=v.querySelector('#fiFB'),step=1;
+var m=v.querySelector('.fi-fm'),b=v.querySelector('#fiFB'),step=startStep||1;
+if(notice)m.textContent=notice;
+if(email)v.querySelector('#fiFE').value=email;
+if(step===2){v.querySelector('.fi-s2').style.display='';b.textContent=t.save}
 v.querySelector('#fiFX').addEventListener('click',function(e){e.preventDefault();v.remove();form.style.display=''});
 b.addEventListener('click',function(){m.textContent='';var email=v.querySelector('#fiFE').value;
 if(step===1){post('forgot',{email:email}).then(function(j){m.textContent=msg(j);v.querySelector('.fi-s2').style.display='';b.textContent=t.save;step=2}).catch(function(j){m.textContent=msg(j)})}
@@ -38,7 +50,8 @@ var d={};new FormData(form).forEach(function(v,k){d[k]=v});
 var mode=form.dataset.mode==='register'?'register':'login';
 var box=form.querySelector('.fi-role-err');box.textContent='';
 fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
-if(!x.ok){box.textContent=(L()==='tr'&&x.j.error_tr)?x.j.error_tr:(x.j.error||TX[L()].fail);return}
+if(x.ok&&x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}
+if(!x.ok){if(x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}if(x.j.reset){forgotView(form,d.email||'',2,(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}box.textContent=(L()==='tr'&&x.j.error_tr)?x.j.error_tr:(x.j.error||TX[L()].fail);return}
 sessionStorage.setItem('fi-token',x.j.token);location.reload()}).catch(function(){box.textContent=TX[L()].fail})
 },true);
 })();
