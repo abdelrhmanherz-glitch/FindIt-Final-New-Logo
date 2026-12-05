@@ -1,8 +1,8 @@
 (()=>{'use strict';
 const isTR=()=>(localStorage.getItem('fi-lang')||'en')==='tr';
 const LT={ce:'İletişim e-postası',cp:'İletişim telefonu',need:'En az birini doldurun (e-posta veya telefon)',hint:'En az biri zorunlu',none:'Bu ilan için iletişim bilgisi yok.',contact:'İletişim',mail:'E-posta gönder',call:'Ara',wa:'WhatsApp',close:'Kapat',lost:'KAYIP',found:'BULUNDU',loc:'Konum',date:'Tarih',
-proofTitle:'Sizin olduğunu kanıtlayın',proofHint:'Sadece gerçek sahibinin bileceği bir detay yazın (gizli bir detay, fiş, seri numarası...)',proofPh:'örn. kılıfın içi kırmızı, sol tarafta çizik var',send:'Kanıtı gönder',pending:'Bulan kişinin incelemesi bekleniyor',accepted:'Kanıt kabul edildi! İletişim:',wrong:'Yanlış kanıt',noneYet:'Henüz kanıt yok.',signinProof:'Bu eşyanın sizin olduğunu kanıtlamak için giriş yapın.',correct:'Kanıt doğru',wrongBtn:'Kanıt yanlış',proofs:'Kanıtlar',ownerContact:'Sahibinin e-postası:',tooMany:'Çok fazla yanlış kanıt.',failed:'İşlem başarısız'},LE={ce:'Contact email',cp:'Contact phone',need:'Please fill at least one: email or phone',hint:'At least one is required',none:'No contact details for this item.',contact:'Contact',mail:'Send email',call:'Call',wa:'WhatsApp',close:'Close',lost:'LOST',found:'FOUND',loc:'Location',date:'Date',
-proofTitle:'Prove it is yours',proofHint:'Write a detail only the real owner would know (a hidden detail, a receipt, a serial number...)',proofPh:'e.g. the case is red inside, scratch on the left side',send:'Send proof',pending:'Waiting for the finder to review',accepted:'Proof accepted! Contact:',wrong:'Wrong proof',noneYet:'No proofs yet.',signinProof:'Sign in to prove this item is yours.',correct:'Proof correct',wrongBtn:'Proof wrong',proofs:'Proofs',ownerContact:'Owner email:',tooMany:'Too many wrong proofs.',failed:'Action failed'};
+proofTitle:'Sizin olduğunu kanıtlayın',proofHint:'Sadece gerçek sahibinin bileceği bir detay yazın (gizli bir detay, fiş, seri numarası...)',proofPh:'örn. kılıfın içi kırmızı, sol tarafta çizik var',send:'Kanıtı gönder',pending:'Bulan kişinin incelemesi bekleniyor',accepted:'Kanıt kabul edildi! İletişim:',wrong:'Yanlış kanıt',noneYet:'Henüz kanıt yok.',signinProof:'Bu eşyanın sizin olduğunu kanıtlamak için giriş yapın.',correct:'Kanıt doğru',wrongBtn:'Kanıt yanlış',proofs:'Kanıtlar',ownerContact:'Sahibinin e-postası:',tooMany:'Çok fazla yanlış kanıt.',failed:'İşlem başarısız',signinContact:'İletişim bilgisini görmek için giriş yapın.'},LE={ce:'Contact email',cp:'Contact phone',need:'Please fill at least one: email or phone',hint:'At least one is required',none:'No contact details for this item.',contact:'Contact',mail:'Send email',call:'Call',wa:'WhatsApp',close:'Close',lost:'LOST',found:'FOUND',loc:'Location',date:'Date',
+proofTitle:'Prove it is yours',proofHint:'Write a detail only the real owner would know (a hidden detail, a receipt, a serial number...)',proofPh:'e.g. the case is red inside, scratch on the left side',send:'Send proof',pending:'Waiting for the finder to review',accepted:'Proof accepted! Contact:',wrong:'Wrong proof',noneYet:'No proofs yet.',signinProof:'Sign in to prove this item is yours.',correct:'Proof correct',wrongBtn:'Proof wrong',proofs:'Proofs',ownerContact:'Owner email:',tooMany:'Too many wrong proofs.',failed:'Action failed',signinContact:'Sign in to see the contact details.'};
 const L=new Proxy({},{get:(_,k)=>(isTR()?LT:LE)[k]});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const st=document.createElement('style');
@@ -106,7 +106,8 @@ function open(it){
     if(em)c+='<a href="mailto:'+esc(encodeURIComponent(em).replace(/%40/g,'@'))+'?subject='+encodeURIComponent('FindIt: '+(it.title||''))+'">'+L.mail+'</a>';
     if(ph)c+='<a href="tel:'+esc((ph.startsWith('+')?'+':'')+dg)+'">'+L.call+'</a><a target="_blank" rel="noopener" href="https://wa.me/'+esc(dg)+'">'+L.wa+'</a>';
     c+='</div></div>';
-  }else c='<div class="ct-box">'+L.none+'</div>';
+  }else if(it.hasContact)c='<div class="ct-box"><strong>'+L.contact+'</strong><div class="ct-row muted">'+L.signinContact+'</div></div>';
+  else c='<div class="ct-box">'+L.none+'</div>';
   const root=document.getElementById('modalRoot');
   root.innerHTML='<div class="overlay" id="ctOverlay"><div class="modal fade"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(it.date)+'</div>'+c+'</div></div>';
   root.querySelector('#ctOverlay').addEventListener('click',e=>{if(e.target.id==='ctOverlay')root.innerHTML=''});
@@ -117,7 +118,7 @@ document.addEventListener('click',async e=>{
   const card=e.target.closest('.item-card');if(!card)return;
   const b=card.querySelector('[data-match]');if(!b)return;
   const id=b.getAttribute('data-match');
-  try{const r=await fetch('/api/items');const all=await r.json();const it=all.find(x=>x.id===id);if(it)open(it)}catch(_){}
+  try{const r=await fetch('/api/items',{headers:tk()?{Authorization:'Bearer '+tk()}:{}});const all=await r.json();const it=all.find(x=>x.id===id);if(it)open(it)}catch(_){}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('modalRoot').innerHTML=''});
 })();
