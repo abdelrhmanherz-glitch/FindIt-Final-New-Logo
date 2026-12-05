@@ -1,4 +1,4 @@
-const fails=new Map(),failsByEmail=new Map(),codes=new Map(),asks=new Map(),vcodes=new Map();
+const hits=new Map(),fails=new Map(),failsByEmail=new Map(),codes=new Map(),asks=new Map(),vcodes=new Map();
 async function sendMail(to,subject,text){const key=process.env.BREVO_API_KEY,from=process.env.MAIL_FROM;if(!key||!from)throw Error('mail not configured');const r=await fetch(process.env.BREVO_URL||'https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':key,'Content-Type':'application/json',accept:'application/json'},body:JSON.stringify({sender:{name:'FindIt',email:from},to:[{email:to}],subject,textContent:text})});if(!r.ok)throw Error('brevo '+r.status+' '+await r.text())}
 const M={
 notadmin:['You are not admin here','Burada yönetici değilsiniz'],
@@ -25,9 +25,10 @@ module.exports=async function(route,req,res,db,h){
 if(req.method!=='POST'||!['/api/register','/api/login','/api/forgot','/api/reset','/api/verify'].includes(route))return false;
 const {json,body,publicUser,activity,save,crypto,auth}=h;
 const b=await body(req);const kind=String(b.kind||'').toLowerCase();const email=String(b.email||'').trim().toLowerCase();const pw=String(b.password||'');
-const xff=String(req.headers['x-forwarded-for']||'');const ip=xff?xff.split(',').pop().trim():String(req.socket.remoteAddress||'local');
+const ip=auth.clientIp(req);
 const now=Date.now();let rec=fails.get(ip);if(!rec||rec.reset<now)rec={count:0,reset:now+600000};
-if(rec.count>=15){err(json,res,429,'wait');return true}
+if(rec.count>=20){err(json,res,429,'wait');return true}
+if(route!=='/api/login'){if(hits.size>5000)hits.clear();const hh=hits.get(ip),nr=(!hh||hh.reset<now)?{c:0,reset:now+600000}:hh;nr.c++;hits.set(ip,nr);if(nr.c>30){err(json,res,429,'wait');return true}}
 async function sendVerify(){if(!canAsk('v:'+email,now)){err(json,res,429,'wait');return false}
 const code=newCode(vcodes,email,crypto,now);
 try{await sendMail(email,'FindIt verification code','Your FindIt verification code is '+code+'. It works for 15 minutes. If you did not register, ignore this email.')}catch(e){console.error('Verify mail failed:',e.message);err(json,res,502,'mailfail');return false}
@@ -56,9 +57,10 @@ json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(route==='/api/login'){
 const u=db.users.find(x=>x.email===email);
 if(kind==='admin'&&(!u||u.role!=='admin')){rec.count++;fails.set(ip,rec);err(json,res,403,'notadmin');return true}
+const lk=u&&failsByEmail.get(email);if(lk&&lk.reset>now&&lk.count>=6){err(json,res,429,'wait');return true}
 if(!u||!auth.verify(pw,u.password)){rec.count++;fails.set(ip,rec);
-if(u){let r=failsByEmail.get(email);if(!r||r.reset<now)r={count:0,reset:now+86400000};r.count++;failsByEmail.set(email,r);
-if(r.count>=3){failsByEmail.delete(email);const s=await sendReset();if(s===true){err(json,res,429,'resetsent',{reset:true});return true}if(s==='fail'){err(json,res,502,'mailfail');return true}err(json,res,429,'wait');return true}}
+if(u){let r=failsByEmail.get(email);if(!r||r.reset<now)r={count:0,reset:now+900000};r.count++;failsByEmail.set(email,r);
+if(r.count===3){const s=await sendReset();if(s===true){err(json,res,429,'resetsent',{reset:true});return true}if(s==='fail'){err(json,res,502,'mailfail');return true}err(json,res,429,'wait');return true}}
 err(json,res,401,'bad');return true}
 if(u.verified===false){if(await sendVerify())err(json,res,403,'needverify',{needsVerification:true});return true}
 if(u.role==='admin'&&kind!=='admin'){err(json,res,403,'wrongkind');return true}
