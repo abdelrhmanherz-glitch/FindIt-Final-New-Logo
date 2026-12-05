@@ -1,22 +1,22 @@
 const fails=new Map(),failsByEmail=new Map(),codes=new Map(),asks=new Map(),vcodes=new Map();
 async function sendMail(to,subject,text){const key=process.env.BREVO_API_KEY,from=process.env.MAIL_FROM;if(!key||!from)throw Error('mail not configured');const r=await fetch(process.env.BREVO_URL||'https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':key,'Content-Type':'application/json',accept:'application/json'},body:JSON.stringify({sender:{name:'FindIt',email:from},to:[{email:to}],subject,textContent:text})});if(!r.ok)throw Error('brevo '+r.status+' '+await r.text())}
 const M={
-notadmin:['You are not admin here','Burada admin degilsiniz'],
-bad:['Incorrect email or password','E-posta veya sifre hatali'],
-wrongkind:['Wrong login type for this account','Bu hesap icin yanlis giris turu'],
-fields:['Enter a name, a valid email and a password of at least 8 characters','Ad, gecerli e-posta ve en az 8 karakterli sifre girin'],
-sno:['Enter a valid student number (digits only)','Gecerli bir ogrenci numarasi girin (sadece rakam)'],
-phone:['Enter a valid phone number','Gecerli bir telefon numarasi girin'],
-kind:['Choose Student or Guest','Ogrenci veya Misafir secin'],
-email:['Email already registered','Bu e-posta zaten kayitli'],
-snotaken:['This student number already has an account','Bu ogrenci numarasi icin zaten bir hesap var'],
-mailfail:['Could not send the email. Try again later.','E-posta gonderilemedi. Daha sonra tekrar deneyin.'],
-code:['Wrong or expired code','Kod hatali veya suresi dolmus'],
-sent:['If this email is registered, a code was sent.','Bu e-posta kayitliysa bir kod gonderildi.'],
-wait:['Too many attempts. Try again in a few minutes.','Cok fazla deneme. Birkac dakika sonra tekrar deneyin.'],
-vsent:['We sent a verification code to your email. Enter it to activate your account.','E-postana bir dogrulama kodu gonderdik. Hesabini acmak icin kodu gir.'],
-needverify:['Please verify your email first. We sent you a new code.','Once e-postani dogrulaman gerekiyor. Sana yeni bir kod gonderdik.'],
-resetsent:['3 wrong attempts. We sent a reset code to your email.','3 hatali deneme. E-postana bir sifre sifirlama kodu gonderdik.']};
+notadmin:['You are not admin here','Burada yönetici değilsiniz'],
+bad:['Incorrect email or password','E-posta veya şifre hatalı'],
+wrongkind:['Wrong login type for this account','Bu hesap için yanlış giriş türü'],
+fields:['Enter a name, a valid email and a password of at least 8 characters','Ad, geçerli e-posta ve en az 8 karakterli şifre girin'],
+sno:['Enter a valid student number (digits only)','Geçerli bir öğrenci numarası girin (sadece rakam)'],
+phone:['Enter a valid phone number','Geçerli bir telefon numarası girin'],
+kind:['Choose Student or Guest','Öğrenci veya Misafir seçin'],
+email:['Email already registered','Bu e-posta zaten kayıtlı'],
+snotaken:['This student number already has an account','Bu öğrenci numarası için zaten bir hesap var'],
+mailfail:['Could not send the email. Try again later.','E-posta gönderilemedi. Daha sonra tekrar deneyin.'],
+code:['Wrong or expired code','Kod hatalı veya süresi dolmuş'],
+sent:['If this email is registered, a code was sent.','Bu e-posta kayıtlıysa bir kod gönderildi.'],
+wait:['Too many attempts. Try again in a few minutes.','Çok fazla deneme. Birkaç dakika sonra tekrar deneyin.'],
+vsent:['We sent a verification code to your email. Enter it to activate your account.','E-postana bir doğrulama kodu gönderdik. Hesabını açmak için kodu gir.'],
+needverify:['Please verify your email first. We sent you a new code.','Önce e-postanı doğrulaman gerekiyor. Sana yeni bir kod gönderdik.'],
+resetsent:['3 wrong attempts. We sent a reset code to your email.','3 hatalı deneme. E-postana bir şifre sıfırlama kodu gönderdik.']};
 function err(json,res,code,k,extra){return json(res,code,Object.assign({error:M[k][0],error_tr:M[k][1]},extra||{}))}
 function canAsk(key,now){const a=(asks.get(key)||[]).filter(t=>t>now-600000);if(a.length>=3)return false;a.push(now);asks.set(key,a);return true}
 function newCode(map,email,crypto,now){const code=String(crypto.randomInt(100000,1000000));map.set(email,{hash:crypto.createHash('sha256').update(code).digest('hex'),exp:now+900000,tries:0});return code}
@@ -74,11 +74,12 @@ if(kind==='student'){sno=String(b.studentNo||'').trim();if(!/^[0-9]{4,15}$/.test
 else{phone=String(b.phone||'').trim();if(!/^[0-9+ ()-]{7,20}$/.test(phone)){err(json,res,400,'phone');return true}}
 const existing=db.users.find(x=>x.email===email);
 if(existing&&existing.verified!==false){err(json,res,409,'email');return true}
-if(kind==='student'&&db.users.some(x=>x.studentNo===sno&&x.email!==email)){err(json,res,409,'snotaken');return true}
-if(existing){existing.name=name;existing.password=auth.hash(pw);existing.kind=kind;existing.studentNo=sno||undefined;existing.phone=phone||undefined;
+if(kind==='student'&&db.users.some(x=>x.studentNo===sno&&x.email!==email&&x.verified!==false)){err(json,res,409,'snotaken');return true}
+if(kind==='student')db.users=db.users.filter(x=>!(x.studentNo===sno&&x.email!==email&&x.verified===false));
+if(existing){existing.createdAt=Date.now();existing.name=name;existing.password=auth.hash(pw);existing.kind=kind;existing.studentNo=sno||undefined;existing.phone=phone||undefined;
 if(await sendVerify()){save(db);json(res,200,{ok:true,needsVerification:true,error:M.vsent[0],error_tr:M.vsent[1]})}
 return true}
-const u={id:crypto.randomUUID(),name,email,password:auth.hash(pw),role:'member',kind,studentNo:sno||undefined,phone:phone||undefined,verified:false};
+const u={id:crypto.randomUUID(),name,email,password:auth.hash(pw),role:'member',kind,studentNo:sno||undefined,phone:phone||undefined,verified:false,createdAt:Date.now()};
 db.users.push(u);activity(db,u,'Joined','Created an account');
 if(await sendVerify()){save(db);json(res,201,{ok:true,needsVerification:true,error:M.vsent[0],error_tr:M.vsent[1]})}
 return true};
