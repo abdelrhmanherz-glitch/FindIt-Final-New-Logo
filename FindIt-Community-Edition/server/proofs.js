@@ -6,7 +6,8 @@
 module.exports = async function (route, req, res, db, h) {
   const { json, body, save, crypto, user, activity } = h;
   const hide = it => {
-    if (it.type !== 'found') return it;
+    if (user && (it.owner === user.id || user.role === 'admin')) return it;
+    if (user && it.type !== 'found') return it;
     const { contactEmail, contactPhone, ...rest } = it;
     return { ...rest, hasContact: Boolean(it.contactEmail || it.contactPhone) };
   };
