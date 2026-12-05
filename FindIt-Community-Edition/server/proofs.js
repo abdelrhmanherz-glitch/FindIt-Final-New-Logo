@@ -35,6 +35,7 @@ module.exports = async function (route, req, res, db, h) {
     }
     if (req.method === 'POST') {
       if (item.owner === user.id) { json(res, 400, { error: 'This is your own post' }); return true; }
+      if (item.demo || /^(sample|demo)-/.test(String(item.id)) || /^demo-/.test(String(item.owner))) { json(res, 400, { error: 'This is a sample ad and has no finder to review proofs. Try a real ad.', error_tr: 'Bu bir örnek ilan, kanıtı inceleyecek bir bulan kişi yok. Gerçek bir ilan dene.' }); return true; }
       if (item.type !== 'found') { json(res, 400, { error: 'Proofs are for found items only' }); return true; }
       const b = await body(req), text = String(b.text || '').trim();
       if (text.length < 5 || text.length > 400) { json(res, 400, { error: 'Write 5 to 400 characters' }); return true; }
