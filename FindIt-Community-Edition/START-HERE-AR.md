@@ -4,7 +4,7 @@
 2. افتحي Terminal واحدة، واكتبي الأوامر التالية بنفس الترتيب:
 
 ```powershell
-$env:OPENAI_API_KEY = Read-Host "Enter your API key"
+$env:GEMINI_API_KEY = Read-Host "Enter your Gemini API key"
 $env:PORT = 3003
 npm.cmd start
 ```
@@ -18,4 +18,4 @@ npm.cmd start
 **لو ظهر EADDRINUSE:** Port 3003 مشغول؛ اختاري رقمًا متاحًا وغيري الرابط بنفس الرقم.
 **لو نقلتي المشروع لفولدر جديد:** حساب Admin القديم لا ينتقل إلا لو نقلتي قاعدة البيانات. احتفظي بنسخة احتياطية من data/db.json.
 
-لا تضعي مفتاح API داخل public أو GitHub، ولا ترسليه في المحادثة. اشتراك ChatGPT منفصل عن API.
+المفتاح مجاني من Google AI Studio. لا تضعي مفتاح API داخل public أو GitHub، ولا ترسليه في المحادثة.
