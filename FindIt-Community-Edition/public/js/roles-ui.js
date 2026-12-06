@@ -1,5 +1,5 @@
 (function(){
-var TX={en:{type:'Login type',admin:'Admin',student:'Student',guest:'Guest',sno:'Student number',phone:'Phone number',fail:'Request failed',forgot:'Forgot password?',send:'Send code',code:'Code from email',np:'New password (min 8)',save:'Change password',back:'Back',email:'Email address',done:'Password changed. You can sign in now.',vcode:'Verification code',verify:'Activate account'},tr:{type:'Giris turu',admin:'Admin',student:'Ogrenci',guest:'Misafir',sno:'Ogrenci numarasi',phone:'Telefon numarasi',fail:'Istek basarisiz',forgot:'Sifremi unuttum',send:'Kod gonder',code:'E-postadaki kod',np:'Yeni sifre (en az 8)',save:'Sifreyi degistir',back:'Geri',email:'E-posta adresi',done:'Sifre degisti. Simdi giris yapabilirsiniz.',vcode:'Dogrulama kodu',verify:'Hesabi ac'}};
+var TX={en:{type:'Login type',admin:'Admin',student:'Student',guest:'Guest',sno:'Student number',snoRule:'Student number must be 9 digits and start with 2',phone:'Phone number',fail:'Request failed',forgot:'Forgot password?',send:'Send code',code:'Code from email',np:'New password (min 8)',save:'Change password',back:'Back',email:'Email address',done:'Password changed. You can sign in now.',vcode:'Verification code',verify:'Activate account'},tr:{type:'Giris turu',admin:'Admin',student:'Ogrenci',guest:'Misafir',sno:'Ogrenci numarasi',snoRule:'Ogrenci numarasi 9 haneli olmali ve 2 ile baslamali',phone:'Telefon numarasi',fail:'Istek basarisiz',forgot:'Sifremi unuttum',send:'Kod gonder',code:'E-postadaki kod',np:'Yeni sifre (en az 8)',save:'Sifreyi degistir',back:'Geri',email:'E-posta adresi',done:'Sifre degisti. Simdi giris yapabilirsiniz.',vcode:'Dogrulama kodu',verify:'Hesabi ac'}};
 function L(){return localStorage.getItem('fi-lang')==='tr'?'tr':'en'}
 function fieldHtml(label,name,type,extra){return '<div class="form-group fi-role-f" data-for="'+name+'"><label>'+label+'</label><input class="field" name="'+name+'" type="'+type+'" '+(extra||'')+'></div>'}
 function upgrade(form){
@@ -10,7 +10,7 @@ wrap.innerHTML='<label>'+t.type+'</label><select class="field" name="kind"><opti
 form.insertBefore(wrap,form.firstChild);
 var btn=form.querySelector('button[type=submit]');
 if(reg){
-var h=document.createElement('div');h.innerHTML=fieldHtml(t.sno,'studentNo','text','inputmode="numeric" maxlength="15"')+fieldHtml(t.phone,'phone','tel','maxlength="20"');
+var h=document.createElement('div');h.innerHTML=fieldHtml(t.sno,'studentNo','text','inputmode="numeric" maxlength="9"')+fieldHtml(t.phone,'phone','tel','maxlength="20"');
 while(h.firstChild)form.insertBefore(h.firstChild,btn)}
 var err=document.createElement('p');err.className='fi-role-err';err.style.cssText='color:#ff8a8a;font-size:13px;margin:8px 0;min-height:0';form.insertBefore(err,btn);
 if(!reg){var fl=document.createElement('a');fl.href='#';fl.textContent=t.forgot;fl.style.cssText='display:block;margin:10px 0;font-size:14px';fl.addEventListener('click',function(ev){ev.preventDefault();forgotView(form)});form.appendChild(fl)}
@@ -48,7 +48,7 @@ var form=e.target;if(!form||form.id!=='authForm'||!form.querySelector('[name=kin
 e.preventDefault();e.stopImmediatePropagation();
 var d={};new FormData(form).forEach(function(v,k){d[k]=v});
 var mode=form.dataset.mode==='register'?'register':'login';
-var box=form.querySelector('.fi-role-err');box.textContent='';
+var box=form.querySelector('.fi-role-err');box.textContent='';if(mode==='register'&&d.kind==='student'&&!/^2[0-9]{8}$/.test(String(d.studentNo||'').trim())){box.textContent=TX[L()].snoRule;return}
 fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
 if(x.ok&&x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}
 if(!x.ok){if(x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}if(x.j.reset){forgotView(form,d.email||'',2,(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}box.textContent=(L()==='tr'&&x.j.error_tr)?x.j.error_tr:(x.j.error||TX[L()].fail);return}
