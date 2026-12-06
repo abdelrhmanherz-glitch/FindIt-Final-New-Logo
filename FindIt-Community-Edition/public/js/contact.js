@@ -2,8 +2,8 @@
 const isTR=()=>(localStorage.getItem('fi-lang')||'en')==='tr';
 const fdate=d=>{try{return new Date(d).toLocaleDateString(isTR()?'tr-TR':'en-US',{month:'short',day:'numeric',year:'numeric'})}catch(e){return d}};
 const LT={ce:'İletişim e-postası',cp:'İletişim telefonu',need:'En az birini doldurun (e-posta veya telefon)',hint:'En az biri zorunlu',none:'Bu ilan için iletişim bilgisi yok.',contact:'İletişim',mail:'E-posta gönder',call:'Ara',wa:'WhatsApp',close:'Kapat',lost:'KAYIP',found:'BULUNDU',loc:'Konum',date:'Tarih',
-proofTitle:'Sizin olduğunu kanıtlayın',proofHint:'Sadece gerçek sahibinin bileceği bir detay yazın (gizli bir detay, fiş, seri numarası...)',proofPh:'örn. kılıfın içi kırmızı, sol tarafta çizik var',send:'Kanıtı gönder',pending:'Bulan kişinin incelemesi bekleniyor',accepted:'Kanıt kabul edildi! İletişim:',wrong:'Yanlış kanıt',noneYet:'Henüz kanıt yok.',signinProof:'Bu eşyanın sizin olduğunu kanıtlamak için giriş yapın.',correct:'Kanıt doğru',wrongBtn:'Kanıt yanlış',proofs:'Kanıtlar',ownerContact:'Sahibinin e-postası:',tooMany:'Çok fazla yanlış kanıt.',failed:'İşlem başarısız',signinContact:'İletişim bilgisini görmek için giriş yapın.'},LE={ce:'Contact email',cp:'Contact phone',need:'Please fill at least one: email or phone',hint:'At least one is required',none:'No contact details for this item.',contact:'Contact',mail:'Send email',call:'Call',wa:'WhatsApp',close:'Close',lost:'LOST',found:'FOUND',loc:'Location',date:'Date',
-proofTitle:'Prove it is yours',proofHint:'Write a detail only the real owner would know (a hidden detail, a receipt, a serial number...)',proofPh:'e.g. the case is red inside, scratch on the left side',send:'Send proof',pending:'Waiting for the finder to review',accepted:'Proof accepted! Contact:',wrong:'Wrong proof',noneYet:'No proofs yet.',signinProof:'Sign in to prove this item is yours.',correct:'Proof correct',wrongBtn:'Proof wrong',proofs:'Proofs',ownerContact:'Owner email:',tooMany:'Too many wrong proofs.',failed:'Action failed',signinContact:'Sign in to see the contact details.'};
+proofTitle:'Sizin olduğunu kanıtlayın',proofHint:'Sadece gerçek sahibinin bileceği bir detay yazın (gizli bir detay, fiş, seri numarası...)',proofPh:'örn. kılıfın içi kırmızı, sol tarafta çizik var',send:'Kanıtı gönder',pending:'Bulan kişinin incelemesi bekleniyor',accepted:'Kanıt kabul edildi! İletişim:',wrong:'Yanlış kanıt',noneYet:'Henüz kanıt yok.',signinProof:'Bu eşyanın sizin olduğunu kanıtlamak için giriş yapın.',correct:'Kanıt doğru',wrongBtn:'Kanıt yanlış',proofs:'Kanıtlar',ownerContact:'Sahibinin e-postası:',tooMany:'Çok fazla yanlış kanıt.',failed:'İşlem başarısız',signinContact:'İletişim bilgisini görmek için giriş yapın.',rpBtn:'Bu ilanı bildir',rpTitle:'Şüpheli ilan veya sahiplenme',rpReason:'Neden',rpFalse:'Yanlış sahiplenme (eşya benim)',rpFake:'Sahte ilan',rpWrong:'Yanlış bilgi',rpOther:'Diğer',rpNote:'Kısa açıklama (isteğe bağlı)',rpSend:'Bildirimi gönder',rpDone:'Bildiriminiz yöneticiye iletildi.',rpSignin:'Bildirmek için giriş yapın.',disputed:'Önceki sahiplenmeniz yönetici tarafından itiraz edildi.'},LE={ce:'Contact email',cp:'Contact phone',need:'Please fill at least one: email or phone',hint:'At least one is required',none:'No contact details for this item.',contact:'Contact',mail:'Send email',call:'Call',wa:'WhatsApp',close:'Close',lost:'LOST',found:'FOUND',loc:'Location',date:'Date',
+proofTitle:'Prove it is yours',proofHint:'Write a detail only the real owner would know (a hidden detail, a receipt, a serial number...)',proofPh:'e.g. the case is red inside, scratch on the left side',send:'Send proof',pending:'Waiting for the finder to review',accepted:'Proof accepted! Contact:',wrong:'Wrong proof',noneYet:'No proofs yet.',signinProof:'Sign in to prove this item is yours.',correct:'Proof correct',wrongBtn:'Proof wrong',proofs:'Proofs',ownerContact:'Owner email:',tooMany:'Too many wrong proofs.',failed:'Action failed',signinContact:'Sign in to see the contact details.',rpBtn:'Report this post',rpTitle:'Suspicious post or claim',rpReason:'Reason',rpFalse:'False claim (the item is mine)',rpFake:'Fake post',rpWrong:'Wrong information',rpOther:'Other',rpNote:'Short note (optional)',rpSend:'Send report',rpDone:'Your report was sent to the admin.',rpSignin:'Sign in to report.',disputed:'Your earlier claim was disputed by an admin.'};
 const L=new Proxy({},{get:(_,k)=>(isTR()?LT:LE)[k]});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const st=document.createElement('style');
@@ -53,9 +53,11 @@ async function loadProofs(){
     return;
   }
   const mine=d.proofs||[];
-  const openP=mine.find(p=>p.status==='pending'),acc=mine.find(p=>p.status==='accepted');
+  const openP=mine.find(p=>p.status==='pending'),acc=mine.find(p=>p.status==='accepted'),dis=mine.find(p=>p.status==='disputed');
   let h='<strong>'+L.proofTitle+'</strong>';
-  if(acc){
+  if(dis){
+    h+='<div class="ct-row ct-bad">'+L.disputed+'</div>';
+  }else if(acc){
     h+='<div class="ct-row ct-ok">✓ '+L.accepted+'</div>';
     const em=acc.contactEmail||'',ph=acc.contactPhone||'',dg=ph.replace(/\D/g,'');
     if(em)h+='<div class="ct-row">✉ '+esc(em)+'</div>';
@@ -92,6 +94,23 @@ document.addEventListener('click',async e=>{
   }catch(_){}
   loadProofs();
 });
+document.addEventListener('click',async e=>{
+  const op=e.target.closest('#rpOpen'),sd=e.target.closest('#rpSend');
+  if(!op&&!sd)return;
+  const box=document.getElementById('rpBox'),it=window.__fiItem;if(!box||!it)return;
+  if(op){
+    if(!tk()){box.innerHTML='<div class="ct-row muted">'+L.rpSignin+'</div>';return}
+    box.innerHTML='<strong>'+L.rpTitle+'</strong><div class="ct-row muted">'+L.rpReason+'</div><select id="rpReason" class="ct-ta"><option value="false_claim">'+L.rpFalse+'</option><option value="fake_ad">'+L.rpFake+'</option><option value="wrong_info">'+L.rpWrong+'</option><option value="other">'+L.rpOther+'</option></select><textarea id="rpNote" class="ct-ta" maxlength="300" rows="2" placeholder="'+esc(L.rpNote)+'"></textarea><p class="ct-err" id="rpErr" hidden></p><div class="ct-btns"><button type="button" id="rpSend">'+L.rpSend+'</button></div>';
+    return;
+  }
+  const err=document.getElementById('rpErr');
+  try{
+    const r=await fetch('/api/items/'+encodeURIComponent(it.id)+'/report',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tk()},body:JSON.stringify({reason:document.getElementById('rpReason').value,note:document.getElementById('rpNote').value})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok){box.innerHTML='<div class="ct-row ct-ok">✓ '+L.rpDone+'</div>';return}
+    if(err){err.hidden=false;err.textContent=(isTR()&&d.error_tr)||d.error||L.failed}
+  }catch(_){if(err){err.hidden=false;err.textContent=L.failed}}
+});
 function open(it){
   cur=it;
   const em=(it.contactEmail||'').trim(),ph=(it.contactPhone||'').trim(),dg=ph.replace(/\D/g,'');
@@ -109,8 +128,10 @@ function open(it){
     c+='</div></div>';
   }else if(it.hasContact)c='<div class="ct-box"><strong>'+L.contact+'</strong><div class="ct-row muted">'+L.signinContact+'</div></div>';
   else c='<div class="ct-box">'+L.none+'</div>';
+  window.__fiItem=it;
+  const rp='<div class="ct-box" id="rpBox"><button type="button" id="rpOpen" class="rp-open">⚑ '+L.rpBtn+'</button></div>';
   const root=document.getElementById('modalRoot');
-  root.innerHTML='<div class="overlay" id="ctOverlay"><div class="modal fade"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(fdate(it.date))+'</div>'+c+'</div></div>';
+  root.innerHTML='<div class="overlay" id="ctOverlay"><div class="modal fade"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(fdate(it.date))+'</div>'+c+rp+'</div></div>';
   root.querySelector('#ctOverlay').addEventListener('click',e=>{if(e.target.id==='ctOverlay')root.innerHTML=''});
   if(it.type==='found')loadProofs();
 }
