@@ -320,12 +320,13 @@
   btn.addEventListener('pointerdown', function (e) {
     pid = e.pointerId; sx = e.clientX; sy = e.clientY; moved = false;
     var r = dock.getBoundingClientRect(); ox = r.left; oy = r.top;
+    try { btn.setPointerCapture(pid); } catch (err) {}
   });
   btn.addEventListener('pointermove', function (e) {
     if (pid === null || e.pointerId !== pid) return;
     var dx = e.clientX - sx, dy = e.clientY - sy;
     if (!moved && Math.abs(dx) + Math.abs(dy) < 7) return;
-    if (!moved) { moved = true; try { btn.setPointerCapture(pid); } catch (err) {} }
+    moved = true;
     place(ox + dx, oy + dy); fit();
   });
   function up(e) {
