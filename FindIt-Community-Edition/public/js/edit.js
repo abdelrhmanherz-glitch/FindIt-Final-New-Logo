@@ -32,3 +32,26 @@ document.addEventListener('click',async e=>{
 });
 if(sessionStorage.getItem('fi-after-edit')){sessionStorage.removeItem('fi-after-edit');setTimeout(()=>{const n=document.querySelectorAll('nav button')[4];if(n)n.click()},1500)}
 })();
+
+/* guards: block double-submit, friendly message for blocked/non-JSON replies */
+;(()=>{
+const tr=()=>(localStorage.getItem('fi-lang')||'en')==='tr';
+const IDS=['reportForm','feedbackForm','supportForm','authForm'];
+let lock=0;
+document.addEventListener('submit',e=>{
+  const f=e.target;if(!f||!IDS.includes(f.id))return;
+  if(lock&&Date.now()-lock<6000){e.preventDefault();e.stopImmediatePropagation();return}
+  lock=Date.now();
+},true);
+const BAD=/Unexpected token|not valid JSON|Failed to fetch|NetworkError/i;
+const MSG=()=>tr()?'İstek tamamlanamadı. Girdiyi değiştirip tekrar dene.':'The request could not be completed. Please change the input and try again.';
+function watch(){
+  const t=document.getElementById('toast');if(!t)return setTimeout(watch,500);
+  new MutationObserver(()=>{
+    const s=t.textContent||'';
+    if(BAD.test(s)){t.textContent=MSG();return}
+    if(s&&!/^Sending/i.test(s))lock=0;
+  }).observe(t,{childList:true,characterData:true,subtree:true});
+}
+watch();
+})();
