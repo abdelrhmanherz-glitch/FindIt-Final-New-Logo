@@ -5,7 +5,8 @@
 // On correct: the claimer sees the finder's contact, the finder sees the claimer's account email.
 module.exports = async function (route, req, res, db, h) {
   const { json, body, save, crypto, user, activity } = h;
-  const hide = it => {
+  const hide = it => { if (user && (it.owner === user.id || user.role === 'admin')) return it; const { claimed, ...x } = hide0(it); return x; };
+  const hide0 = it => {
     if (user && (it.owner === user.id || user.role === 'admin')) return it;
     if (user && it.type !== 'found') return it;
     const { contactEmail, contactPhone, ...rest } = it;
