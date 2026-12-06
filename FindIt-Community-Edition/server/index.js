@@ -1,10 +1,10 @@
-const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');const {load,save}=require('./store'),auth=require('./auth'),{score}=require('./match');const root=path.join(__dirname,'../public');const port=Number(process.env.PORT||3000);const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');const {load,save,health:storeHealth}=require('./store'),auth=require('./auth'),{score}=require('./match');const root=path.join(__dirname,'../public');const port=Number(process.env.PORT||3000);const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'};
 function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"frame-ancestors 'self'"});res.end(JSON.stringify(obj))}
 async function body(req){let s='';for await(const chunk of req){s+=chunk;if(s.length>900000)throw Error('Payload too large')}return JSON.parse(s||'{}')}
 function publicUser(u){return {id:u.id,name:u.name,email:u.email,role:u.role}}
 function hideFound(it){if(it.type!=='found')return it;const{contactEmail,contactPhone,...rest}=it;return{...rest,hasContact:Boolean(it.contactEmail||it.contactPhone)}}
 function activity(db,user,action,detail){db.activity.unshift({id:crypto.randomUUID(),user:user?.name||'System',userId:user?.id||null,action,detail,date:new Date().toISOString()});db.activity=db.activity.slice(0,200)}
-const chatLimits=new Map();
+const chatLimits=new Map();let lastAiError=null;
 async function realAIChat(req,res,db){
   const key=process.env.GEMINI_API_KEY;
   if(!key)return json(res,503,{error:'AI is not configured. Set GEMINI_API_KEY in the server environment.'});
@@ -28,21 +28,22 @@ async function realAIChat(req,res,db){
     try{
       const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+plan[i]+':generateContent',{method:'POST',signal:controller.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:payload});
       const result=await response.json().catch(()=>({}));
-      if(!response.ok){console.error('Gemini API status',response.status,'model',plan[i],'try',i+1);continue}
+      if(!response.ok){lastAiError={status:response.status,model:plan[i],at:new Date().toISOString()};console.error('Gemini API status',response.status,'model',plan[i],'try',i+1);continue}
       const reply=(result.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('\n');
-      if(!reply){console.error('Gemini empty reply, model',plan[i],'try',i+1);continue}
-      return json(res,200,{reply});
-    }catch(e){console.error('Gemini request failed:',e.name,'model',plan[i],'try',i+1)}
+      if(!reply){lastAiError={status:0,model:plan[i],at:new Date().toISOString()};console.error('Gemini empty reply, model',plan[i],'try',i+1);continue}
+      lastAiError=null;return json(res,200,{reply});
+    }catch(e){lastAiError={status:0,model:plan[i],at:new Date().toISOString()};console.error('Gemini request failed:',e.name,'model',plan[i],'try',i+1)}
     finally{clearTimeout(timer)}
   }
+  if(lastAiError&&[400,401,403,404].includes(lastAiError.status))return json(res,503,{error:'AI service is not configured correctly. Please tell the site admin.'});
   const tr=String(b.lang||'').toLowerCase().startsWith('tr')||/[\u011f\u011e\u0131\u0130\u015f\u015e\u00e7\u00c7\u00f6\u00d6\u00fc\u00dc]/.test(message)||/(^|\s)(merhaba|selam|kayip|buldum|nasil)(\s|$)/i.test(message)||/^tr/i.test(String(req.headers['accept-language']||''));
   const ar=/[\u0600-\u06FF]/.test(message);
   const busy=ar?'\u0627\u0644\u0640 AI \u0627\u0644\u0645\u062c\u0627\u0646\u064a \u0632\u062d\u0645\u0629 \u062d\u0627\u0644\u064a\u0627\u064b\u060c \u0627\u0644\u0631\u062c\u0627\u0621 \u0633\u0624\u0627\u0644\u064a \u0641\u064a \u0648\u0642\u062a \u0644\u0627\u062d\u0642.':tr?'\u00dccretsiz yapay zeka \u015fu an \u00e7ok yo\u011fun. L\u00fctfen biraz sonra tekrar sorun.':'The free AI is busy right now. Please ask me again a little later.';
   return json(res,200,{reply:busy});
 }
 async function api(req,res,url){const db=load(),user=auth.current(req,db),route=url.pathname;try{if(await require('./proofs')(route,req,res,db,{json,body,save,crypto,user,activity}))return;
-if(route==='/api/health'&&req.method==='GET')return json(res,200,{ok:true,storage:(process.env.SUPABASE_URL&&process.env.SUPABASE_KEY)?'supabase':'local-file',time:new Date().toISOString()});
-if(route==='/api/ai/status'&&req.method==='GET')return json(res,200,{configured:Boolean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fallback:process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite'});
+if(route==='/api/health'&&req.method==='GET'){const sh=storeHealth();return json(res,200,{ok:true,storage:sh.mode,storageOk:sh.ok,time:new Date().toISOString()})}
+if(route==='/api/ai/status'&&req.method==='GET')return json(res,200,{configured:Boolean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fallback:process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',lastError:lastAiError});
 if(route==='/api/ai/translate'&&req.method==='POST'){const key=process.env.GEMINI_API_KEY;const b=await body(req),q=String(b.q||'').trim().slice(0,80);if(!key||q.length<2)return json(res,200,{terms:[]});const L=globalThis.__tqL||(globalThis.__tqL=new Map()),ip=auth.clientIp(req),now=Date.now(),rc=L.get(ip)||{c:0,r:now+600000};if(now>rc.r){rc.c=0;rc.r=now+600000}rc.c++;L.set(ip,rc);if(rc.c>30)return json(res,200,{terms:[]});const payload=JSON.stringify({contents:[{role:'user',parts:[{text:'Translate this lost-and-found item search into English, Turkish and Arabic. Reply ONLY with a JSON array of up to 3 short strings, one per language, skipping the language of the query. Search: '+JSON.stringify(q)}]}],generationConfig:{maxOutputTokens:400,responseMimeType:'application/json'}});const pm=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fm=process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',plan=[pm,pm,fm];for(let i=0;i<plan.length;i++){if(i>0)await new Promise(r=>setTimeout(r,600));const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);try{const rs=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+plan[i]+':generateContent',{method:'POST',signal:ac.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:payload});const rj=await rs.json().catch(()=>({}));if(!rs.ok)continue;const tx=(rj.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');const arr=JSON.parse(tx);if(Array.isArray(arr)){const terms=arr.filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim().slice(0,60)).slice(0,6);return json(res,200,{terms})}}catch(e){}finally{clearTimeout(tm)}}return json(res,200,{terms:[]})}if(route==='/api/ai/chat'&&req.method==='POST')return await realAIChat(req,res,db);
 if(route==='/api/items'&&req.method==='GET')return json(res,200,db.items.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
 if(route==='/api/stats'&&req.method==='GET')return json(res,200,{total:db.items.length,lost:db.items.filter(x=>x.type==='lost').length,found:db.items.filter(x=>x.type==='found').length,resolved:db.items.filter(x=>x.status==='resolved').length,users:db.users.length,activity:(user&&user.role==='admin')?db.activity.slice(0,12):db.activity.filter(a=>!/support|moderat|password|deleted/i.test(a.action)).slice(0,12).map(a=>({id:a.id,user:'A member',action:a.action,detail:a.detail,date:a.date}))});
