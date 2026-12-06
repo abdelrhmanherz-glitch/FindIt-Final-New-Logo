@@ -8,7 +8,7 @@ test.before(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));base=
 test.after(()=>{server.close();server.closeAllConnections&&server.closeAllConnections();if(fs.existsSync(dbFile))fs.rmSync(dbFile);if(fs.existsSync(bak))fs.renameSync(bak,dbFile)});
 const raw=p=>new Promise((res,rej)=>{http.get(base+p,{headers:{connection:'close'}},r=>{r.resume();r.on('end',()=>res(r.statusCode))}).on('error',rej)});
 test('malformed percent-encoded path returns 400, server stays up',async()=>{assert.equal(await raw('/%E0%A4%A'),400);assert.equal(await raw('/'),200)});
-test('public items list has no claimed key',async()=>{const r=await fetch(base+'/api/items');const l=await r.json();assert.ok(l.length>0);assert.ok(l.every(x=>!('claimed' in x)))});
+test('public items list has no claimed key',async()=>{const store=require('../server/store'),d=store.load();d.items[0].claimed=true;store.save(d);const r=await fetch(base+'/api/items');const l=await r.json();assert.ok(l.length>0);assert.ok(l.every(x=>!('claimed' in x)))});
 test('index has meta description',()=>{assert.match(fs.readFileSync(path.join(__dirname,'..','public','index.html'),'utf8'),/<meta name="description" content="[^"]{20,}/)});
 test('legacy migration fills accepted proofs once and flags them',()=>{
  const db={items:[{id:'i1',contactEmail:' a@b.co ',contactPhone:''},{id:'i2',contactEmail:'x@y.zz'}],proofs:[{itemId:'i1',status:'accepted'},{itemId:'i1',status:'pending'},{itemId:'i2',status:'accepted',contactEmail:'',contactPhone:'123'}]};
