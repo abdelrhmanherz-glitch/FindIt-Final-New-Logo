@@ -1,51 +1,61 @@
 # FindIt Community Edition — AI + Admin + Feedback + Support
 
-A local university showcase with **fictional demo content** (not actual customers).
+A university lost-and-found web app. Live at https://findit-vlhu.onrender.com (Render, deploying from this repo's `main`, root directory `FindIt-Community-Edition`).
 
-## Run on Windows PowerShell
+## Run locally (Windows PowerShell)
 
 1. Open the INNER `FindIt-Community-Edition` folder (where `package.json` lives).
 2. `npm.cmd start`
-3. Open `http://localhost:3000`
-4. Admin: `http://localhost:3000/admin.html`
+3. Open `http://localhost:3000`  (admin: `http://localhost:3000/admin.html`)
 
-If port 3000 is busy, stop the previous Node server with Ctrl+C, or run `$env:PORT=3001; npm.cmd start` and use localhost:3001.
+If port 3000 is busy: `$env:PORT=3001; npm.cmd start` and use localhost:3001.
 
-## Create or reset admin
+## Environment variables (Render / production)
 
-`node server/setup-admin.js admin@findit.com "ChooseAUniquePassword123!" "Administrator"`
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` / `SUPABASE_KEY` | for persistent data | store is kept in Supabase (`findit_store` table); without these the app falls back to a local `data/db.json` file |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | yes, on Render | the single admin account is created/updated from these on every start |
+| `BREVO_API_KEY` / `MAIL_FROM` | for email codes | verification and password-reset codes (Brevo API, not SMTP) |
+| `GEMINI_API_KEY` | for the AI assistant | Ask FindIt chat + search translation (free tier; retries then a friendly busy message) |
+| `GEMINI_MODEL` / `GEMINI_FALLBACK_MODEL` | optional | defaults are built in |
+| `SESSION_SECRET` | optional | session signing secret; a stable one is derived from other env vars if unset |
+| `PORT` | set by Render | listen port |
 
-Do not use a demo password on a public deployment.
+No secrets are stored in this repository; everything sensitive lives in Render environment variables.
 
-## What's included
+## Data persistence
 
-- 24 fictional demo customer profiles (`@example.invalid` accounts cannot sign in), 48 sample item reports, 30 fictional demo reviews, 12 sample support tickets.
-- Community feedback page with rating form; requires sign-in to submit.
-- Customer service ticket form, user ticket history, and admin responses.
-- Admin console for review moderation, support ticket replies/status, and per-customer history.
-- Original AI Studio, item search, matching demo, English/Turkish controls, dashboards.
-- User feedback and tickets are stored in `data/db.json` on this local machine.
+`server/store.js` keeps `data/db.json` as a local cache only. When `SUPABASE_URL`/`SUPABASE_KEY` are set, `server/start.js` loads the store from Supabase on boot (seeding it if empty) and every save is pushed back to Supabase, so accounts, reports, reviews and tickets survive restarts and redeploys. `data/db.json` is gitignored.
 
-**Important:** Demo customer profiles, testimonials, reports and tickets are clearly labeled fictional examples; don't represent them as genuine customers. This is not a production-grade service or a real AI model.
+## Health check
 
-**Existing data:** This ZIP contains fresh demo data. To preserve accounts and reports from your previous edition, back up its `data/db.json` before migrating; don't overwrite the new database without merging the new `feedback` and `tickets` arrays.
+`GET /api/health` returns `{ ok, storage: "supabase" | "local-file", time }` — use it to confirm a deploy is up and which storage is active.
+
+## Accounts and security
+
+- Login types: Admin (only the env-configured admin), Student (9-digit student number starting with 2, one account per number), Guest (phone required). New accounts verify their email with a code.
+- Passwords: scrypt-hashed; new passwords must be 8+ characters with a letter and a number.
+- Login protection: per-IP and per-account throttling; after 3 wrong attempts a reset code is emailed.
+- Sessions: signed 24-hour tokens; security headers (CSP frame-ancestors, nosniff, frame/referrer policies) on every response.
+- Public `/api/stats` shows anonymized activity only ("A member"); full activity is admin-only. Found-item contact details are hidden until the finder accepts an ownership proof.
 
 ## Tests
 
-`npm.cmd test`
+`npm.cmd test` (or `npm test`) — node:test suites in `tests/`: matching (incl. Arabic), registration validation, login, permissions, reports, reviews, support tickets, public stats privacy, error handling. API tests boot the real server on a temporary port with throwaway data and restore any local `data/db.json` afterwards.
 
-## Back up your demo database (new)
-
-The current backend is **Node.js with a local JSON file** (`data/db.json`), not Firebase or Supabase. You do not need an API key to run this version. Before editing sample customers, items, feedback or support tickets, run:
+## Back up local data
 
 ```powershell
 node server/backup-data.js
 ```
 
-A timestamped copy will be created under `backups/`. It includes account and customer information, so keep it private and never upload it to a public repository. This is a local demo, not a production-ready database or real AI integration. To test code without starting the website, run `npm.cmd test`.
+A timestamped copy is created under `backups/`. Keep it private; never commit it.
 
-## Floating assistant and public reviews (November 2026)
-- Floating **Ask FindIt** chat panel is available across the public website, with quick prompts and responses based on site navigation and keyword searches over reported items. This is a **local rule-based assistant**, not a generative AI model; it does not call an external AI API or require an API key.
-- Public home page shows three feedback cards, with demo reviews clearly labeled. **Community feedback** page shows all published reviews. Signed-in members can submit feedback, and admins can moderate it in `/admin.html`.
-- Existing local data in `data/db.json` is demo data. **When upgrading an existing installation, preserve your original `data/db.json`** and copy the updated `public/` files into your project; don't replace the database if you want to keep accounts and reports.
-- Run from folder containing `package.json`: PowerShell `$env:PORT=3002; npm.cmd start`, then visit `http://localhost:3002` or `/admin.html`. If that port is occupied, stop the old FindIt server or choose an unused port.
+## What's included
+
+- Lost/found reports with photos, contact info and ownership proofs for found items.
+- Multilingual search (Arabic/Turkish/English dictionary + AI translation fallback) and match scoring that understands Arabic and Turkish text.
+- Floating Ask FindIt assistant (draggable), powered by Gemini when `GEMINI_API_KEY` is set.
+- Community feedback with moderation, support tickets with admin replies, admin console at `/admin.html`.
+- Demo seed content is fictional and labeled as such.
