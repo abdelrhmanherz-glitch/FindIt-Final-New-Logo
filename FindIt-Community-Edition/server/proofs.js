@@ -12,7 +12,10 @@ module.exports = async function (route, req, res, db, h) {
     return { ...rest, hasContact: Boolean(it.contactEmail || it.contactPhone) };
   };
   if (route === '/api/items' && req.method === 'GET') {
-    json(res, 200, db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide));
+    const all = db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide);
+    const sp = new URL(req.url, 'http://localhost').searchParams, lim = parseInt(sp.get('limit'), 10);
+    if (lim > 0) { const off = Math.max(0, parseInt(sp.get('offset'), 10) || 0); json(res, 200, all.slice(off, off + Math.min(lim, 200))); return true; }
+    json(res, 200, all);
     return true;
   }
   const m = route.match(/^\/api\/items\/([^/]+)\/proofs$/);
