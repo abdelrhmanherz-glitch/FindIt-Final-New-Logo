@@ -38,7 +38,7 @@ function addInput(){
   var f=e.target.files[0],pv=box.querySelector('#photoPreview');
   if(!f){photo=null;pv.style.display='none';return}
   compress(f,function(d){
-   if(!d){photo=null;pv.style.display='none';e.target.value='';alert('Could not use this photo. Try a smaller one.');return}
+   if(!d){photo=null;pv.style.display='none';e.target.value='';alert((localStorage.getItem('fi-lang')||'en')==='tr'?'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.':'Could not use this photo. Try a smaller one.');return}
    photo=d;pv.src=d;pv.style.display='block'});
  });
 }
