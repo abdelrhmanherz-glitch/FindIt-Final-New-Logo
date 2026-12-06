@@ -35,3 +35,5 @@ test('arabic words feed the matching score',()=>{const a={id:'1',type:'lost',sta
 test('logout revokes the token and the revocation is stored in the database',async()=>{const token=await login('t-stu@example.com','studentpass123','student');assert.equal((await get('/api/me',token)).r.status,200);const out=await post('/api/logout',{},token);assert.equal(out.r.status,200);assert.equal((await get('/api/me',token)).r.status,401);assert.ok(store.load().revoked.length>=1)});
 test('health ok follows storage state',async()=>{const{body}=await get('/api/health');assert.equal(body.ok,body.storageOk!==false)});
 test('items list supports optional limit and offset',async()=>{const all=await get('/api/items');const lim=await get('/api/items?limit=1');assert.ok(Array.isArray(all.body));assert.equal(lim.body.length,Math.min(1,all.body.length))});
+test('ready endpoint answers 200 when storage is fine',async()=>{const{r,body}=await get('/api/ready');assert.equal(r.status,200);assert.equal(body.ready,true)});
+test('store flush resolves when nothing is pending',async()=>{await store.flush()});
