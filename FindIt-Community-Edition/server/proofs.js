@@ -26,9 +26,7 @@ module.exports = async function (route, req, res, db, h) {
     db.proofs = db.proofs || [];
     const isOwner = item.owner === user.id || user.role === 'admin';
     if (req.method === 'GET') {
-      let migrated = false;
-      db.proofs.forEach(q => { if (q.itemId === item.id && q.status === 'accepted' && q.contactEmail === undefined && q.contactPhone === undefined) { q.contactEmail = String(item.contactEmail || '').trim(); q.contactPhone = String(item.contactPhone || '').trim(); migrated = true; } });
-      if (migrated) { item.claimed = true; save(db); }
+      if (module.exports.migrate(db, item)) save(db);
       const list = db.proofs
         .filter(p => p.itemId === item.id && (isOwner ? (p.status === 'pending' || p.status === 'accepted') : p.userId === user.id))
         .map(p => {
@@ -69,7 +67,7 @@ module.exports = async function (route, req, res, db, h) {
     if (item.status !== 'open') { json(res, 400, { error: 'This report is resolved. Reopen it to decide proofs.', error_tr: 'Bu ilan çözüldü. Kanıtları değerlendirmek için ilanı yeniden aç.' }); return true; }
     if (d[2] === 'accept' && (db.proofs || []).some(q => q.itemId === item.id && q.id !== p.id && q.status === 'accepted')) { json(res, 409, { error: 'Another claim was already accepted for this item', error_tr: 'Bu ilan için zaten kabul edilmiş bir sahiplenme var.' }); return true; }
     const cEmail = String(item.contactEmail || '').trim(), cPhone = String(item.contactPhone || '').trim();
-    const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail), okPhone = cPhone.replace(/\D/g, '').length >= 7;
+    const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail), okPhone = /^\+?[\d\s().-]{7,20}$/.test(cPhone) && cPhone.replace(/\D/g, '').length >= 7 && cPhone.replace(/\D/g, '').length <= 15;
     if (d[2] === 'accept' && !okEmail && !okPhone) { json(res, 400, { error: 'Add a valid contact email or phone to this report before accepting a claim', error_tr: 'Bir sahiplenmeyi kabul etmeden önce ilana geçerli bir iletişim e-postası veya telefonu ekleyin.' }); return true; }
     p.status = d[2] === 'accept' ? 'accepted' : 'wrong';
     if (p.status === 'accepted') {
@@ -83,4 +81,11 @@ module.exports = async function (route, req, res, db, h) {
     return true;
   }
   return false;
+};
+
+module.exports.migrate = function (db, only) {
+  let n = 0;
+  const items = only ? [only] : (db.items || []);
+  for (const item of items) (db.proofs || []).forEach(q => { if (q.itemId === item.id && q.status === 'accepted' && q.contactEmail === undefined && q.contactPhone === undefined) { q.contactEmail = String(item.contactEmail || '').trim(); q.contactPhone = String(item.contactPhone || '').trim(); q.contactMigrated = true; item.claimed = true; n++; } });
+  return n;
 };
