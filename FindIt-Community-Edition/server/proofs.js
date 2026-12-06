@@ -5,6 +5,7 @@
 // On correct: the claimer sees the finder's contact, the finder sees the claimer's account email.
 module.exports = async function (route, req, res, db, h) {
   const { json, body, save, crypto, user, activity } = h;
+  if (await require('./reports')(route, req, res, db, h)) return true;
   const hide = it => { if (user && (it.owner === user.id || user.role === 'admin')) return it; const { claimed, ...x } = hide0(it); return x; };
   const hide0 = it => {
     if (user && (it.owner === user.id || user.role === 'admin')) return it;
@@ -48,6 +49,7 @@ module.exports = async function (route, req, res, db, h) {
       const b = await body(req), text = String(b.text || '').trim();
       if (text.length < 5 || text.length > 400) { json(res, 400, { error: 'Write 5 to 400 characters' }); return true; }
       const mine = db.proofs.filter(p => p.itemId === item.id && p.userId === user.id);
+      if (mine.some(p => p.status === 'disputed')) { json(res, 400, { error: 'Your earlier claim on this item was disputed by an admin', error_tr: 'Bu ilandaki önceki sahiplenmeniz yönetici tarafından itiraz edildi.' }); return true; }
       if (mine.some(p => p.status === 'pending' || p.status === 'accepted')) { json(res, 400, { error: 'You already sent a proof' }); return true; }
       if (mine.filter(p => p.status === 'wrong').length >= 3) { json(res, 400, { error: 'Too many wrong proofs' }); return true; }
       db.proofs.push({ id: crypto.randomUUID(), itemId: item.id, userId: user.id, userName: user.name, text, status: 'pending', date: new Date().toISOString() });
