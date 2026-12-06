@@ -26,11 +26,14 @@ module.exports = async function (route, req, res, db, h) {
     db.proofs = db.proofs || [];
     const isOwner = item.owner === user.id || user.role === 'admin';
     if (req.method === 'GET') {
+      let migrated = false;
+      db.proofs.forEach(q => { if (q.itemId === item.id && q.status === 'accepted' && q.contactEmail === undefined && q.contactPhone === undefined) { q.contactEmail = String(item.contactEmail || '').trim(); q.contactPhone = String(item.contactPhone || '').trim(); migrated = true; } });
+      if (migrated) { item.claimed = true; save(db); }
       const list = db.proofs
         .filter(p => p.itemId === item.id && (isOwner ? (p.status === 'pending' || p.status === 'accepted') : p.userId === user.id))
         .map(p => {
           const o = { id: p.id, text: p.text, status: p.status, userName: p.userName, date: p.date };
-          if (p.status === 'accepted' && p.userId === user.id) { o.contactEmail = p.contactEmail !== undefined ? p.contactEmail : (item.contactEmail || ''); o.contactPhone = p.contactPhone !== undefined ? p.contactPhone : (item.contactPhone || ''); }
+          if (p.status === 'accepted' && p.userId === user.id) { o.contactEmail = p.contactEmail || ''; o.contactPhone = p.contactPhone || ''; }
           if (p.status === 'accepted' && isOwner) { const c = db.users.find(u => u.id === p.userId); o.claimerEmail = c ? c.email : ''; }
           return o;
         });
@@ -62,11 +65,18 @@ module.exports = async function (route, req, res, db, h) {
     if (!p || !item) { json(res, 404, { error: 'Not found' }); return true; }
     if (item.owner !== user.id && user.role !== 'admin') { json(res, 403, { error: 'Only the finder can decide' }); return true; }
     if (p.status !== 'pending') { json(res, 400, { error: 'Already decided' }); return true; }
+    if (item.claimed) { json(res, 400, { error: 'This report already has an accepted claim', error_tr: 'Bu ilan için zaten kabul edilmiş bir sahiplenme var.' }); return true; }
     if (item.status !== 'open') { json(res, 400, { error: 'This report is resolved. Reopen it to decide proofs.', error_tr: 'Bu ilan çözüldü. Kanıtları değerlendirmek için ilanı yeniden aç.' }); return true; }
     if (d[2] === 'accept' && (db.proofs || []).some(q => q.itemId === item.id && q.id !== p.id && q.status === 'accepted')) { json(res, 409, { error: 'Another claim was already accepted for this item', error_tr: 'Bu ilan için zaten kabul edilmiş bir sahiplenme var.' }); return true; }
-    if (d[2] === 'accept' && !item.contactEmail && !item.contactPhone) { json(res, 400, { error: 'Add a contact email or phone to this report before accepting a claim', error_tr: 'Bir sahiplenmeyi kabul etmeden önce ilana bir iletişim e-postası veya telefonu ekleyin.' }); return true; }
+    const cEmail = String(item.contactEmail || '').trim(), cPhone = String(item.contactPhone || '').trim();
+    const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail), okPhone = cPhone.replace(/\D/g, '').length >= 7;
+    if (d[2] === 'accept' && !okEmail && !okPhone) { json(res, 400, { error: 'Add a valid contact email or phone to this report before accepting a claim', error_tr: 'Bir sahiplenmeyi kabul etmeden önce ilana geçerli bir iletişim e-postası veya telefonu ekleyin.' }); return true; }
     p.status = d[2] === 'accept' ? 'accepted' : 'wrong';
-    if (p.status === 'accepted') { p.contactEmail = item.contactEmail || ''; p.contactPhone = item.contactPhone || ''; }
+    if (p.status === 'accepted') {
+      p.contactEmail = okEmail ? cEmail : ''; p.contactPhone = okPhone ? cPhone : '';
+      item.claimed = true; item.status = 'resolved'; item.updatedAt = new Date().toISOString();
+      db.proofs.forEach(q => { if (q.itemId === item.id && q.id !== p.id && q.status === 'pending') q.status = 'wrong'; });
+    }
     if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
     save(db);
     json(res, 200, { ok: true });
