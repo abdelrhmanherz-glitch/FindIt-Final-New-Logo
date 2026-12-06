@@ -30,7 +30,7 @@ module.exports = async function (route, req, res, db, h) {
         .filter(p => p.itemId === item.id && (isOwner ? (p.status === 'pending' || p.status === 'accepted') : p.userId === user.id))
         .map(p => {
           const o = { id: p.id, text: p.text, status: p.status, userName: p.userName, date: p.date };
-          if (p.status === 'accepted' && p.userId === user.id) { o.contactEmail = item.contactEmail || ''; o.contactPhone = item.contactPhone || ''; }
+          if (p.status === 'accepted' && p.userId === user.id) { o.contactEmail = p.contactEmail !== undefined ? p.contactEmail : (item.contactEmail || ''); o.contactPhone = p.contactPhone !== undefined ? p.contactPhone : (item.contactPhone || ''); }
           if (p.status === 'accepted' && isOwner) { const c = db.users.find(u => u.id === p.userId); o.claimerEmail = c ? c.email : ''; }
           return o;
         });
@@ -41,6 +41,7 @@ module.exports = async function (route, req, res, db, h) {
       if (item.owner === user.id) { json(res, 400, { error: 'This is your own post' }); return true; }
       if (item.demo || /^(sample|demo)-/.test(String(item.id)) || /^demo-/.test(String(item.owner))) { json(res, 400, { error: 'This is a sample ad and has no finder to review proofs. Try a real ad.', error_tr: 'Bu bir örnek ilan, kanıtı inceleyecek bir bulan kişi yok. Gerçek bir ilan dene.' }); return true; }
       if (item.type !== 'found') { json(res, 400, { error: 'Proofs are for found items only' }); return true; }
+      if (item.status !== 'open') { json(res, 400, { error: 'This report is resolved and no longer accepts proofs', error_tr: 'Bu ilan çözüldü, artık kanıt kabul etmiyor.' }); return true; }
       const b = await body(req), text = String(b.text || '').trim();
       if (text.length < 5 || text.length > 400) { json(res, 400, { error: 'Write 5 to 400 characters' }); return true; }
       const mine = db.proofs.filter(p => p.itemId === item.id && p.userId === user.id);
@@ -60,7 +61,10 @@ module.exports = async function (route, req, res, db, h) {
     if (!p || !item) { json(res, 404, { error: 'Not found' }); return true; }
     if (item.owner !== user.id && user.role !== 'admin') { json(res, 403, { error: 'Only the finder can decide' }); return true; }
     if (p.status !== 'pending') { json(res, 400, { error: 'Already decided' }); return true; }
+    if (item.status !== 'open') { json(res, 400, { error: 'This report is resolved. Reopen it to decide proofs.', error_tr: 'Bu ilan çözüldü. Kanıtları değerlendirmek için ilanı yeniden aç.' }); return true; }
+    if (d[2] === 'accept' && (db.proofs || []).some(q => q.itemId === item.id && q.id !== p.id && q.status === 'accepted')) { json(res, 409, { error: 'Another claim was already accepted for this item', error_tr: 'Bu ilan için zaten kabul edilmiş bir sahiplenme var.' }); return true; }
     p.status = d[2] === 'accept' ? 'accepted' : 'wrong';
+    if (p.status === 'accepted') { p.contactEmail = item.contactEmail || ''; p.contactPhone = item.contactPhone || ''; }
     if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
     save(db);
     json(res, 200, { ok: true });
