@@ -5,9 +5,15 @@ function publicUser(u){return {id:u.id,name:u.name,email:u.email,role:u.role}}
 function hideFound(it){if(it.type!=='found')return it;const{contactEmail,contactPhone,...rest}=it;return{...rest,hasContact:Boolean(it.contactEmail||it.contactPhone)}}
 function activity(db,user,action,detail){db.activity.unshift({id:crypto.randomUUID(),user:user?.name||'System',userId:user?.id||null,action,detail,date:new Date().toISOString()});db.activity=db.activity.slice(0,200)}
 const chatLimits=new Map();let lastAiError=null;
+let mutChain=Promise.resolve();function enqueue(fn){const r=mutChain.then(fn);mutChain=r.catch(()=>{});return r}
 let aiActive=0,aiWin={n:0,r:0};
 function aiGate(){const now=Date.now();if(now>aiWin.r)aiWin={n:0,r:now+600000};if(aiWin.n>=150||aiActive>=4)return false;aiWin.n++;return true}
 async function realAIChat(req,res,db){
+  const ip=auth.clientIp(req),now=Date.now();
+  const record=chatLimits.get(ip)||{count:0,reset:now+600000};
+  if(now>record.reset){record.count=0;record.reset=now+600000}
+  if(++record.count>12){chatLimits.set(ip,record);return json(res,429,{error:'Chat limit reached. Please try again in a few minutes.'})}
+  chatLimits.set(ip,record);
   if(!process.env.GEMINI_API_KEY)return realAIChatInner(req,res,db);
   if(!aiGate())return json(res,429,{error:'The AI is very busy right now. Please try again in a few minutes.'});
   aiActive++;try{return await realAIChatInner(req,res,db)}finally{aiActive--}
@@ -15,11 +21,6 @@ async function realAIChat(req,res,db){
 async function realAIChatInner(req,res,db){
   const key=process.env.GEMINI_API_KEY;
   if(!key)return json(res,503,{error:'AI is not configured. Set GEMINI_API_KEY in the server environment.'});
-  const ip=auth.clientIp(req),now=Date.now();
-  const record=chatLimits.get(ip)||{count:0,reset:now+600000};
-  if(now>record.reset){record.count=0;record.reset=now+600000}
-  if(++record.count>12){chatLimits.set(ip,record);aiWin.n=Math.max(0,aiWin.n-1);return json(res,429,{error:'Chat limit reached. Please try again in a few minutes.'})}
-  chatLimits.set(ip,record);
   const b=await body(req),message=String(b.message||'').trim();
   if(!message||message.length>500)return json(res,400,{error:'Message must be 1–500 characters.'});
   const history=Array.isArray(b.history)?b.history.slice(-8).filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({role:m.role,content:m.content.slice(0,500)})):[];
@@ -88,6 +89,6 @@ if(adminAction&&req.method==='POST'){if(user.role!=='admin')return json(res,403,
 if(route==='/api/admin/activity'&&req.method==='GET'){if(user.role!=='admin')return json(res,403,{error:'Admin only'});return json(res,200,db.activity)}
 return json(res,404,{error:'Endpoint not found'});
 }catch(e){if(e instanceof SyntaxError)return json(res,400,{error:'Invalid request'});if(e&&e.message==='Payload too large')return json(res,413,{error:'Payload too large'});console.error('API error',route,e&&e.message);return json(res,500,{error:'Something went wrong. Please try again.'})}}
-const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');if(url.pathname.startsWith('/api/'))return api(req,res,url);if(req.method!=='GET')return json(res,405,{error:'Method not allowed'});const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));if(!file.startsWith(root+path.sep))return json(res,403,{error:'Forbidden'});fs.readFile(file,(err,buf)=>{if(err){res.writeHead(404);return res.end('Not found')}res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",'Strict-Transport-Security':'max-age=15552000'});res.end(buf)})});
+const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');if(url.pathname.startsWith('/api/')){if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/translate')return api(req,res,url);return enqueue(()=>api(req,res,url))}if(req.method!=='GET')return json(res,405,{error:'Method not allowed'});const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));if(!file.startsWith(root+path.sep))return json(res,403,{error:'Forbidden'});fs.readFile(file,(err,buf)=>{if(err){res.writeHead(404);return res.end('Not found')}res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",'Strict-Transport-Security':'max-age=15552000'});res.end(buf)})});
 if(process.env.ADMIN_EMAIL&&process.env.ADMIN_PASSWORD){try{const e=process.env.ADMIN_EMAIL.trim().toLowerCase(),db=load();let u=db.users.find(x=>x.email===e);if(u){u.role='admin';u.password=auth.hash(process.env.ADMIN_PASSWORD)}else db.users.push({id:crypto.randomUUID(),name:'Administrator',email:e,password:auth.hash(process.env.ADMIN_PASSWORD),role:'admin'});save(db);console.log('Admin ready: '+e)}catch(err){console.error('Admin bootstrap failed',err.message)}}
 if(require.main===module)server.listen(port,()=>console.log(`FindIt Ultimate running at http://localhost:${port}`));module.exports=server;
