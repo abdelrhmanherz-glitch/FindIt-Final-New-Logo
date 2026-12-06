@@ -1,3 +1,4 @@
+function sweep(m,now){if(m.size<500)return;for(const [k,v] of m)if(v.reset<now)m.delete(k)}
 const hits=new Map(),fails=new Map(),failsByEmail=new Map(),codes=new Map(),asks=new Map(),vcodes=new Map();
 async function sendMail(to,subject,text){const key=process.env.BREVO_API_KEY,from=process.env.MAIL_FROM;if(!key||!from)throw Error('mail not configured');const r=await fetch(process.env.BREVO_URL||'https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':key,'Content-Type':'application/json',accept:'application/json'},body:JSON.stringify({sender:{name:'FindIt',email:from},to:[{email:to}],subject,textContent:text})});if(!r.ok)throw Error('brevo '+r.status+' '+await r.text())}
 const M={
@@ -48,7 +49,7 @@ const code=String(b.code||'').trim();
 if(!checkCode(codes,email,code,crypto,now)){err(json,res,400,'code');return true}
 if(!strong(pw)){err(json,res,400,'pw');return true}
 const u=db.users.find(x=>x.email===email);if(!u){err(json,res,400,'code');return true}
-u.password=auth.hash(pw);u.sv=(u.sv||0)+1;codes.delete(email);failsByEmail.delete(email);activity(db,u,'Password','Password was reset');save(db);
+u.password=auth.hash(pw);u.sv=(u.sv||0)+1;codes.delete(email);for(const k of [...failsByEmail.keys()])if(k.endsWith('|'+email)||k==='*|'+email)failsByEmail.delete(k);activity(db,u,'Password','Password was reset');save(db);
 json(res,200,{ok:true});return true}
 if(route==='/api/verify'){
 const u=db.users.find(x=>x.email===email);
@@ -59,15 +60,15 @@ json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(route==='/api/login'){
 const u=db.users.find(x=>x.email===email);
 if(kind==='admin'&&(!u||u.role!=='admin')){rec.count++;fails.set(ip,rec);err(json,res,403,'notadmin');return true}
-const lk=u&&failsByEmail.get(email);if(lk&&lk.reset>now&&lk.count>=6){err(json,res,429,'wait');return true}
+const pk=email+'|'+ip;sweep(failsByEmail,now);sweep(fails,now);const lk=u&&failsByEmail.get(pk),gk=u&&failsByEmail.get('*|'+email);if((lk&&lk.reset>now&&lk.count>=6)||(gk&&gk.reset>now&&gk.count>=(u.role==='admin'?12:30))){err(json,res,429,'wait');return true}
 if(!u||!auth.verify(pw,u.password)){rec.count++;fails.set(ip,rec);
-if(u){let r=failsByEmail.get(email);if(!r||r.reset<now)r={count:0,reset:now+900000};r.count++;failsByEmail.set(email,r);
+if(u){let g=failsByEmail.get('*|'+email);if(!g||g.reset<now)g={count:0,reset:now+900000};g.count++;failsByEmail.set('*|'+email,g);let r=failsByEmail.get(pk);if(!r||r.reset<now)r={count:0,reset:now+900000};r.count++;failsByEmail.set(pk,r);
 if(r.count===3){const s=await sendReset();if(s===true){err(json,res,429,'resetsent',{reset:true});return true}if(s==='fail'){err(json,res,502,'mailfail');return true}err(json,res,429,'wait');return true}}
 err(json,res,401,'bad');return true}
 if(u.verified===false){if(await sendVerify())err(json,res,403,'needverify',{needsVerification:true});return true}
 if(u.role==='admin'&&kind!=='admin'){err(json,res,403,'wrongkind');return true}
 if(u.role!=='admin'&&u.kind&&u.kind!==kind){err(json,res,403,'wrongkind');return true}
-failsByEmail.delete(email);
+failsByEmail.delete(pk);
 json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(kind==='admin'){err(json,res,403,'notadmin');return true}
 if(kind!=='student'&&kind!=='guest'){err(json,res,400,'kind');return true}
