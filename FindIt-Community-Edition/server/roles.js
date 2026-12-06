@@ -5,7 +5,7 @@ notadmin:['You are not admin here','Burada yönetici değilsiniz'],
 bad:['Incorrect email or password','E-posta veya şifre hatalı'],
 wrongkind:['Wrong login type for this account','Bu hesap için yanlış giriş türü'],
 fields:['Enter a name, a valid email and a password of at least 8 characters','Ad, geçerli e-posta ve en az 8 karakterli şifre girin'],
-sno:['Enter a valid student number (digits only)','Geçerli bir öğrenci numarası girin (sadece rakam)'],
+sno:['Student number must be 9 digits and start with 2 (e.g. 214210115)','Öğrenci numarası 9 haneli olmalı ve 2 ile başlamalı (örn. 214210115)'],
 phone:['Enter a valid phone number','Geçerli bir telefon numarası girin'],
 kind:['Choose Student or Guest','Öğrenci veya Misafir seçin'],
 email:['Email already registered','Bu e-posta zaten kayıtlı'],
@@ -72,7 +72,7 @@ if(kind!=='student'&&kind!=='guest'){err(json,res,400,'kind');return true}
 const name=String(b.name||'').trim();
 if(name.length<2||name.length>60||!/^\S+@\S+\.\S+$/.test(email)||pw.length<8){err(json,res,400,'fields');return true}
 let sno='',phone='';
-if(kind==='student'){sno=String(b.studentNo||'').trim();if(!/^[0-9]{4,15}$/.test(sno)){err(json,res,400,'sno');return true}}
+if(kind==='student'){sno=String(b.studentNo||'').trim();if(!/^2[0-9]{8}$/.test(sno)){err(json,res,400,'sno');return true}}
 else{phone=String(b.phone||'').trim();if(!/^[0-9+ ()-]{7,20}$/.test(phone)){err(json,res,400,'phone');return true}}
 const existing=db.users.find(x=>x.email===email);
 if(existing&&existing.verified!==false){err(json,res,409,'email');return true}
