@@ -299,12 +299,15 @@
   }
   function fit() {
     if (!win || win.hidden) return;
-    win.style.top = ''; win.style.bottom = ''; win.style.right = ''; win.style.left = '';
+    win.style.top = ''; win.style.bottom = ''; win.style.right = ''; win.style.left = ''; win.style.height = '';
     var r = dock.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
     var wh = Math.min(550, vh - 110), ww = Math.min(390, vw - 24);
     if (r.top < wh + 40 && vh - r.bottom > r.top) { win.style.top = '64px'; win.style.bottom = 'auto'; }
     var left = r.right - ww;
     if (left < 12) win.style.right = (left - 12) + 'px';
+    var wr = win.getBoundingClientRect();
+    if (wr.top < 8) win.style.height = Math.max(180, wr.bottom - 8) + 'px';
+    else if (wr.bottom > vh - 8) win.style.height = Math.max(180, vh - 8 - wr.top) + 'px';
   }
   try {
     var s = JSON.parse(localStorage.getItem(KEY) || 'null');
