@@ -42,6 +42,7 @@ module.exports = async function (route, req, res, db, h) {
       if (item.demo || /^(sample|demo)-/.test(String(item.id)) || /^demo-/.test(String(item.owner))) { json(res, 400, { error: 'This is a sample ad and has no finder to review proofs. Try a real ad.', error_tr: 'Bu bir örnek ilan, kanıtı inceleyecek bir bulan kişi yok. Gerçek bir ilan dene.' }); return true; }
       if (item.type !== 'found') { json(res, 400, { error: 'Proofs are for found items only' }); return true; }
       if (item.status !== 'open') { json(res, 400, { error: 'This report is resolved and no longer accepts proofs', error_tr: 'Bu ilan çözüldü, artık kanıt kabul etmiyor.' }); return true; }
+      if (db.proofs.some(q => q.itemId === item.id && q.status === 'accepted')) { json(res, 400, { error: 'A claim was already accepted for this report', error_tr: 'Bu ilan için zaten bir sahiplenme kabul edildi.' }); return true; }
       const b = await body(req), text = String(b.text || '').trim();
       if (text.length < 5 || text.length > 400) { json(res, 400, { error: 'Write 5 to 400 characters' }); return true; }
       const mine = db.proofs.filter(p => p.itemId === item.id && p.userId === user.id);
@@ -63,6 +64,7 @@ module.exports = async function (route, req, res, db, h) {
     if (p.status !== 'pending') { json(res, 400, { error: 'Already decided' }); return true; }
     if (item.status !== 'open') { json(res, 400, { error: 'This report is resolved. Reopen it to decide proofs.', error_tr: 'Bu ilan çözüldü. Kanıtları değerlendirmek için ilanı yeniden aç.' }); return true; }
     if (d[2] === 'accept' && (db.proofs || []).some(q => q.itemId === item.id && q.id !== p.id && q.status === 'accepted')) { json(res, 409, { error: 'Another claim was already accepted for this item', error_tr: 'Bu ilan için zaten kabul edilmiş bir sahiplenme var.' }); return true; }
+    if (d[2] === 'accept' && !item.contactEmail && !item.contactPhone) { json(res, 400, { error: 'Add a contact email or phone to this report before accepting a claim', error_tr: 'Bir sahiplenmeyi kabul etmeden önce ilana bir iletişim e-postası veya telefonu ekleyin.' }); return true; }
     p.status = d[2] === 'accept' ? 'accepted' : 'wrong';
     if (p.status === 'accepted') { p.contactEmail = item.contactEmail || ''; p.contactPhone = item.contactPhone || ''; }
     if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
