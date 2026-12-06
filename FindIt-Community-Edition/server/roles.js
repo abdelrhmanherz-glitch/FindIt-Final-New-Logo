@@ -48,7 +48,7 @@ const code=String(b.code||'').trim();
 if(!checkCode(codes,email,code,crypto,now)){err(json,res,400,'code');return true}
 if(!strong(pw)){err(json,res,400,'pw');return true}
 const u=db.users.find(x=>x.email===email);if(!u){err(json,res,400,'code');return true}
-u.password=auth.hash(pw);codes.delete(email);failsByEmail.delete(email);activity(db,u,'Password','Password was reset');save(db);
+u.password=auth.hash(pw);u.sv=(u.sv||0)+1;codes.delete(email);failsByEmail.delete(email);activity(db,u,'Password','Password was reset');save(db);
 json(res,200,{ok:true});return true}
 if(route==='/api/verify'){
 const u=db.users.find(x=>x.email===email);
