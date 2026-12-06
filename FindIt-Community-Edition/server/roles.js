@@ -5,6 +5,7 @@ notadmin:['You are not admin here','Burada yönetici değilsiniz'],
 bad:['Incorrect email or password','E-posta veya şifre hatalı'],
 wrongkind:['Wrong login type for this account','Bu hesap için yanlış giriş türü'],
 fields:['Enter a name, a valid email and a password of at least 8 characters','Ad, geçerli e-posta ve en az 8 karakterli şifre girin'],
+pw:['Password must be at least 8 characters and include a letter and a number','Şifre en az 8 karakter olmalı ve bir harf ile bir rakam içermeli'],
 sno:['Student number must be 9 digits and start with 2 (e.g. 214210115)','Öğrenci numarası 9 haneli olmalı ve 2 ile başlamalı (örn. 214210115)'],
 phone:['Enter a valid phone number','Geçerli bir telefon numarası girin'],
 kind:['Choose Student or Guest','Öğrenci veya Misafir seçin'],
@@ -18,6 +19,7 @@ vsent:['We sent a verification code to your email. Enter it to activate your acc
 needverify:['Please verify your email first. We sent you a new code.','Önce e-postanı doğrulaman gerekiyor. Sana yeni bir kod gönderdik.'],
 resetsent:['3 wrong attempts. We sent a reset code to your email.','3 hatalı deneme. E-postana bir şifre sıfırlama kodu gönderdik.']};
 function err(json,res,code,k,extra){return json(res,code,Object.assign({error:M[k][0],error_tr:M[k][1]},extra||{}))}
+function strong(pw){return pw.length>=8&&/[a-zA-Zğüşöçıİ\u0600-\u06FF]/.test(pw)&&/[0-9]/.test(pw)}
 function canAsk(key,now){const a=(asks.get(key)||[]).filter(t=>t>now-600000);if(a.length>=3)return false;a.push(now);asks.set(key,a);return true}
 function newCode(map,email,crypto,now){const code=String(crypto.randomInt(100000,1000000));map.set(email,{hash:crypto.createHash('sha256').update(code).digest('hex'),exp:now+900000,tries:0});return code}
 function checkCode(map,email,code,crypto,now){const c=map.get(email);if(!c||c.exp<now||c.tries>=5)return false;c.tries++;return c.hash===crypto.createHash('sha256').update(code).digest('hex')}
@@ -44,7 +46,7 @@ json(res,200,{ok:true,error:M.sent[0],error_tr:M.sent[1]});return true}
 if(route==='/api/reset'){
 const code=String(b.code||'').trim();
 if(!checkCode(codes,email,code,crypto,now)){err(json,res,400,'code');return true}
-if(pw.length<8){err(json,res,400,'fields');return true}
+if(!strong(pw)){err(json,res,400,'pw');return true}
 const u=db.users.find(x=>x.email===email);if(!u){err(json,res,400,'code');return true}
 u.password=auth.hash(pw);codes.delete(email);failsByEmail.delete(email);activity(db,u,'Password','Password was reset');save(db);
 json(res,200,{ok:true});return true}
@@ -70,7 +72,8 @@ json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(kind==='admin'){err(json,res,403,'notadmin');return true}
 if(kind!=='student'&&kind!=='guest'){err(json,res,400,'kind');return true}
 const name=String(b.name||'').trim();
-if(name.length<2||name.length>60||!/^\S+@\S+\.\S+$/.test(email)||pw.length<8){err(json,res,400,'fields');return true}
+if(name.length<2||name.length>60||!/^\S+@\S+\.\S+$/.test(email)){err(json,res,400,'fields');return true}
+if(!strong(pw)){err(json,res,400,'pw');return true}
 let sno='',phone='';
 if(kind==='student'){sno=String(b.studentNo||'').trim();if(!/^2[0-9]{8}$/.test(sno)){err(json,res,400,'sno');return true}}
 else{phone=String(b.phone||'').trim();if(!/^[0-9+ ()-]{7,20}$/.test(phone)){err(json,res,400,'phone');return true}}
