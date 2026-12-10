@@ -11,6 +11,7 @@
       take: 'Take photo',
       pick: 'Choose from gallery',
       skip: 'Use what I typed',
+      rule: 'Student number must be 9 digits and start with 2',
       opening: 'Opening the camera...',
       ready: 'Hold the front of your card in the frame, then tap Take photo.',
       noCam: 'No camera here. Choose a photo from your gallery instead.',
@@ -27,6 +28,7 @@
       take: 'Fotograf cek',
       pick: 'Galeriden sec',
       skip: 'Yazdiklarimi kullan',
+      rule: 'Ogrenci numarasi 9 haneli olmali ve 2 ile baslamali',
       opening: 'Kamera aciliyor...',
       ready: 'Kartinizin on yuzunu cerceveye alin ve Fotograf cek dugmesine dokunun.',
       noCam: 'Kamera yok. Galeriden bir fotograf secin.',
@@ -109,6 +111,12 @@
     }
 
     panel.querySelector('#fiSkip').addEventListener('click', function () {
+      // No card read: the typed values have to stand on their own.
+      if (!/^2[0-9]{8}$/.test(String(d.studentNo || '').trim())) {
+        close();
+        box.textContent = t.rule;
+        return;
+      }
       close();
       send(form, 'register', d, box, null);
     });
