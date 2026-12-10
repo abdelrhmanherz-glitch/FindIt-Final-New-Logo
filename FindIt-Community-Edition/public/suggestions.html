@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Complaints and suggestions · FindIt</title>
+<link rel="icon" href="/assets/logo.svg">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #071019; color: #e8f1f8; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 40px 18px 60px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 26px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .02em; text-decoration: none; color: inherit; }
+  .brand img { width: 30px; height: 30px; }
+  .pill { border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; border-radius: 999px; padding: 7px 12px; font: inherit; cursor: pointer; text-decoration: none; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  p.lead { margin: 0 0 22px; opacity: .72; }
+  form { background: #0f1a24; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; padding: 20px; }
+  label { display: block; font-size: 13px; opacity: .75; margin: 14px 0 6px; }
+  label:first-of-type { margin-top: 0; }
+  input, textarea, select { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: #0a141d; color: inherit; font: inherit; }
+  textarea { min-height: 140px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid rgba(46,230,197,.55); outline-offset: 1px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 220px; }
+  button.submit { margin-top: 18px; width: 100%; padding: 13px; border: 0; border-radius: 12px; background: linear-gradient(140deg, #2ee6c5, #1e9fd8); color: #04222b; font: 700 15px/1 system-ui, sans-serif; cursor: pointer; }
+  button.submit:disabled { opacity: .6; cursor: default; }
+  .note { margin-top: 12px; font-size: 13px; opacity: .65; }
+  .msg { margin-top: 14px; font-size: 14px; min-height: 20px; }
+  .msg.ok { color: #2ee6c5; }
+  .msg.bad { color: #ff7b7b; }
+  .done { text-align: center; padding: 26px 6px; }
+  .done h2 { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="brand" href="/"><img src="/assets/logo.svg" alt="">FindIt</a>
+    <div style="display:flex;gap:8px">
+      <button class="pill" id="langBtn" type="button">EN / TR</button>
+      <a class="pill" href="/">Back to FindIt ↗</a>
+    </div>
+  </div>
+
+  <h1 id="title">Complaints and suggestions</h1>
+  <p class="lead" id="lead">Tell us what went wrong or what would make FindIt better. It goes straight to the FindIt team.</p>
+
+  <form id="form" novalidate>
+    <label for="kind" id="kindLabel">What is this?</label>
+    <select id="kind" name="kind">
+      <option value="suggestion" id="optSuggestion">A suggestion</option>
+      <option value="complaint" id="optComplaint">A complaint</option>
+    </select>
+
+    <div class="row">
+      <div>
+        <label for="name" id="nameLabel">Your name (optional)</label>
+        <input id="name" name="name" maxlength="60" autocomplete="name">
+      </div>
+      <div>
+        <label for="email" id="emailLabel">Your email (for a reply)</label>
+        <input id="email" name="email" type="email" maxlength="120" autocomplete="email">
+      </div>
+    </div>
+
+    <label for="message" id="msgLabel">Your message</label>
+    <textarea id="message" name="message" maxlength="2000" required></textarea>
+
+    <button class="submit" id="send" type="submit">Send ↗</button>
+    <p class="note" id="note">We email a copy of your message to the address you leave here.</p>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </form>
+</div>
+<script src="/js/suggestions.js"></script>
+</body>
+</html>
