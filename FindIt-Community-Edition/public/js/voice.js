@@ -239,7 +239,8 @@
   var turn = 0;
   var wakeToggle = null;
   var shortcutEl = null;
-  var wakeOn = false;
+  var wakeOn = true;
+  var wakeNote = '';
   var wakeRec = null;
   var wakeBusy = false;
   var wakeErrors = 0;
@@ -339,7 +340,8 @@
       '.voice-panel .heard,.voice-panel .reply{display:none!important}',
       '#chatWindow form .panel-mic,form .panel-mic{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;height:auto!important;min-width:0!important;padding:8px 10px!important;font-size:15px!important;line-height:1!important;border:1px solid #456!important;border-radius:10px!important;background:#0b1626!important;color:#fff!important;cursor:pointer!important;flex:0 0 auto!important}',
       '#chatWindow form .panel-mic.live{background:linear-gradient(140deg,#b91c1c,#ef4444)!important}',
-      '#chatWindow #chatOptions{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;gap:6px!important;padding:2px 0 6px!important;height:auto!important;max-height:46px!important;margin:0!important}',
+      '#chatWindow #chatOptions{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;gap:6px!important;padding:2px 0 6px!important;height:auto!important;max-height:46px!important;margin:0!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-x!important;overscroll-behavior-x:contain!important;scrollbar-width:thin}',
+      '#chatWindow #chatOptions>*{touch-action:pan-x!important;user-select:none}',
       '#chatWindow #chatOptions>*{flex:0 0 auto!important;white-space:nowrap!important;font-size:12px!important;padding:5px 10px!important;border-radius:999px!important}',
       '.voice-panel .hint,.voice-panel .shortcut{display:none!important}',
       '.voice-panel .wake-hint{display:block;font-size:11px;opacity:.6;margin:2px 0 4px}',
@@ -431,7 +433,7 @@
     micBtn.title = labels.mic;
     micBtn.setAttribute('aria-label', labels.title);
     var wakeHintEl = panel.querySelector('.wake-hint');
-    if (wakeHintEl) wakeHintEl.textContent = labels.wakeHint;
+    if (wakeHintEl) wakeHintEl.textContent = wakeNote || labels.wakeHint;
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', labels.close);
     if (askInput) askInput.setAttribute('aria-label', labels.ask);
@@ -1130,6 +1132,40 @@
     }
   }
 
+  // The quick-question strip is wider than the phone. Native overflow scrolling is
+  // unreliable inside the chat window, so the strip is dragged by hand as well.
+  function enableChipSwipe() {
+    var row = document.getElementById('chatOptions');
+    if (!row || row.getAttribute('data-fi-swipe') === '1') return;
+    row.setAttribute('data-fi-swipe', '1');
+    row.style.setProperty('overflow-x', 'auto', 'important');
+    row.style.setProperty('-webkit-overflow-scrolling', 'touch');
+    row.style.setProperty('touch-action', 'pan-x');
+    row.style.setProperty('overscroll-behavior-x', 'contain');
+    var down = false, moved = false, startX = 0, startScroll = 0, id = null;
+    row.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      down = true; moved = false; id = e.pointerId;
+      startX = e.clientX; startScroll = row.scrollLeft;
+    }, { passive: true });
+    row.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var dx = e.clientX - startX;
+      if (!moved && Math.abs(dx) < 6) return;
+      moved = true;
+      row.scrollLeft = startScroll - dx;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    function end() { down = false; id = null; }
+    row.addEventListener('pointerup', end, { passive: true });
+    row.addEventListener('pointercancel', end, { passive: true });
+    row.addEventListener('pointerleave', end, { passive: true });
+    // A drag must not also press the chip underneath it.
+    row.addEventListener('click', function (e) {
+      if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+    }, true);
+  }
+
   function embedPanel() {
     var win = document.getElementById('chatWindow');
     if (!win || !panel) return;
@@ -1153,6 +1189,7 @@
     }
     panel.hidden = false;
     bindChatInput(win);
+    enableChipSwipe();
   }
 
   function openPanel(focus) {
@@ -1193,13 +1230,19 @@
   function startWake() {
     var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
+      // He asked for it on: keep the box on and explain on the small line instead of
+      // quietly switching his choice off.
       wakeOn = false;
-      if (wakeToggle) wakeToggle.checked = false;
-      show('', '', t().wakeBlocked);
+      wakeNeedsGesture = false;
+      wakeNote = t().wakeBlocked;
+      if (wakeToggle) wakeToggle.checked = true;
+      show('', '', '');
+      relabel();
       setStatus();
       return;
     }
     wakeOn = true;
+    if (wakeNote) { wakeNote = ''; relabel(); }
     var rec = new Recognition();
     wakeRec = rec;
     rec.lang = LANG_TAGS[LANG];
@@ -1229,8 +1272,10 @@
         // Keep his choice: the toggle stays on and the listener retries on the next tap.
         wakeNeedsGesture = true;
         wakeOn = false;
+        wakeNote = why === 'not-allowed' || why === 'service-not-allowed' ? t().blocked : t().wakeTap;
         if (wakeToggle) wakeToggle.checked = true;
-        show('', '', t().wakeTap);
+        show('', '', '');
+        relabel();
         setStatus();
       }
     };
@@ -1245,8 +1290,9 @@
 
   function setWake(on) {
     try { localStorage.setItem('fi-wake', on ? '1' : '0'); } catch (e) { /* private mode */ }
-    if (on) startWake(); else stopWake();
+    if (on) { wakeNote = ''; startWake(); } else { wakeNote = ''; stopWake(); }
     if (wakeToggle) wakeToggle.checked = on;
+    relabel();
   }
 
   function mount() {
@@ -1262,7 +1308,8 @@
       }
     });
     embedPanel();
-    if (localStorage.getItem('fi-wake') === '1') {
+    // On by default, and it stays on until he turns it off himself.
+    if (localStorage.getItem('fi-wake') !== '0') {
       wakeOn = true;
       if (wakeToggle) wakeToggle.checked = true;
       startWake();
