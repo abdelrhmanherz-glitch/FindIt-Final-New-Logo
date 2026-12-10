@@ -422,29 +422,32 @@
 
   function relabel() {
     if (!micBtn) return;
+    // Panel labels always follow the panel's own language, never the language of the
+    // sentence being answered right now.
+    var labels = TEXT[LANG] || TEXT.en;
     Array.prototype.slice.call(panel.querySelectorAll('.langs button')).forEach(function (b) {
       b.className = b.getAttribute('data-lang') === LANG ? 'on' : '';
     });
-    micBtn.title = t().mic;
-    micBtn.setAttribute('aria-label', t().title);
+    micBtn.title = labels.mic;
+    micBtn.setAttribute('aria-label', labels.title);
     var wakeHintEl = panel.querySelector('.wake-hint');
-    if (wakeHintEl) wakeHintEl.textContent = t().wakeHint;
+    if (wakeHintEl) wakeHintEl.textContent = labels.wakeHint;
     var closeBtn = panel.querySelector('.close');
-    if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
-    if (askInput) askInput.setAttribute('aria-label', t().ask);
+    if (closeBtn) closeBtn.setAttribute('aria-label', labels.close);
+    if (askInput) askInput.setAttribute('aria-label', labels.ask);
     if (wakeToggle) {
       var wakeLabel = panel.querySelector('.wake-label');
-      if (wakeLabel) wakeLabel.textContent = t().wakeToggle;
-      wakeToggle.setAttribute('aria-label', t().wakeToggle);
+      if (wakeLabel) wakeLabel.textContent = labels.wakeToggle;
+      wakeToggle.setAttribute('aria-label', labels.wakeToggle);
       wakeToggle.checked = wakeOn;
     }
-    if (shortcutEl) shortcutEl.textContent = t().shortcut;
+    if (shortcutEl) shortcutEl.textContent = labels.shortcut;
     if (panelMic) {
-      panelMic.setAttribute('aria-label', listening ? t().micStop : t().micSpeak);
+      panelMic.setAttribute('aria-label', listening ? labels.micStop : labels.micSpeak);
     }
     if (micBtn) {
-      micBtn.setAttribute('aria-label', t().assistant);
-      micBtn.setAttribute('title', t().assistant);
+      micBtn.setAttribute('aria-label', labels.assistant);
+      micBtn.setAttribute('title', labels.assistant);
     }
     setStatus();
   }
@@ -583,7 +586,7 @@
     if (reply !== undefined) replyEl.textContent = reply;
     if (retryBtn) {
       retryBtn.hidden = !(lastHeard && !listening);
-      retryBtn.textContent = t().retry;
+      retryBtn.textContent = (TEXT[LANG] || TEXT.en).retry;
     }
     parkDock();
   }
