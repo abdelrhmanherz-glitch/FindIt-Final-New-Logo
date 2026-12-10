@@ -17,6 +17,7 @@
       thinking: 'Working on it...',
       heard: 'I heard',
       hint: 'Try: open lost items, search for umbrella, open my ads',
+      categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
       blocked: 'The microphone is blocked. Allow it in your browser, or use the search box.',
       nothing: 'I did not catch that. Say: open lost items, search for umbrella, open my ads.',
@@ -43,6 +44,7 @@
       thinking: 'Bakıyorum...',
       heard: 'Duyduğum',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
+      categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
       blocked: 'Mikrofon kapalı. Tarayıcıdan izin ver veya arama kutusunu kullan.',
       nothing: 'Anlayamadım. Şöyle söyle: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç.',
@@ -69,6 +71,7 @@
       thinking: 'لحظة...',
       heard: 'سمعت',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
+      categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
       blocked: 'الميكروفون محظور. اسمح به من المتصفح أو استخدم مربع البحث.',
       nothing: 'لم أفهم. قل: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي.',
@@ -314,7 +317,8 @@
       await wait(500);
       setSelect('#categoryFilter', params.category);
       await wait(500);
-      return answer(t().category(params.category, countCards()));
+      var shown = (t().categories && t().categories[params.category]) || params.category;
+      return answer(t().category(shown, countCards()));
     }
 
     if (action === 'open_result') {
