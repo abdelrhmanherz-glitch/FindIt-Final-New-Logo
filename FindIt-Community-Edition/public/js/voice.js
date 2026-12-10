@@ -38,6 +38,12 @@
       status: function (pageName, count, filterName, sortName) { return 'You are on the ' + pageName + '. ' + count + ' items, ' + filterName + ', ' + sortName + '.'; },
       formReadBack: function (title, place, category, type, description) { var parts = ['Title: ' + title]; if (place) parts.push('place: ' + place); if (category) parts.push('category: ' + category); if (type) parts.push('type: ' + type); if (description) parts.push('description: ' + description); return 'I filled the form. ' + parts.join(', ') + '. Check it and tap Publish when it looks right.'; },
       close: 'Close',
+      recording: 'Recording',
+      micReady: 'Mic ready',
+      ttsOn: 'spoken replies on',
+      ttsOff: 'spoken replies unavailable',
+      transcribing: 'Transcribing your recording...',
+      noVoice: 'This browser has no voice to speak with, so the answers are text only.',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
@@ -88,6 +94,12 @@
       status: function (pageName, count, filterName, sortName) { return pageName + '. ' + count + ' ilan, ' + filterName + ', ' + sortName + '.'; },
       formReadBack: function (title, place, category, type, description) { var parts = ['Başlık: ' + title]; if (place) parts.push('yer: ' + place); if (category) parts.push('kategori: ' + category); if (type) parts.push('tür: ' + type); if (description) parts.push('açıklama: ' + description); return 'Formu doldurdum. ' + parts.join(', ') + '. Kontrol et ve doğruysa Yayınla düğmesine bas.'; },
       close: 'Kapat',
+      recording: 'Kayıt ediyor',
+      micReady: 'Mikrofon hazır',
+      ttsOn: 'sesli yanıt açık',
+      ttsOff: 'sesli yanıt yok',
+      transcribing: 'Kaydın yazıya çevriliyor...',
+      noVoice: 'Bu tarayıcıda konuşacak bir ses yok, yanıtlar sadece yazı olarak görünecek.',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
@@ -138,6 +150,12 @@
       status: function (pageName, count, filterName, sortName) { return 'أنت في ' + pageName + '. ' + count + ' إعلاناً، ' + filterName + '، ' + sortName + '.'; },
       formReadBack: function (title, place, category, type, description) { var parts = ['العنوان: ' + title]; if (place) parts.push('المكان: ' + place); if (category) parts.push('الفئة: ' + category); if (type) parts.push('النوع: ' + type); if (description) parts.push('الوصف: ' + description); return 'ملأت الاستمارة. ' + parts.join('، ') + '. راجعها واضغط نشر.'; },
       close: 'إغلاق',
+      recording: 'يسجل',
+      micReady: 'الميكروفون جاهز',
+      ttsOn: 'الردود الصوتية متاحة',
+      ttsOff: 'الردود الصوتية غير متاحة',
+      transcribing: 'أحوّل تسجيلك إلى نص...',
+      noVoice: 'لا يوجد صوت في هذا المتصفح، لذا ستظهر الردود كنص فقط.',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
@@ -169,12 +187,20 @@
   };
 
   var LANG = localStorage.getItem('fi-voice-lang') || 'en';
-  var panel, micBtn, heardEl, replyEl, statusEl, retryBtn, askInput, askSend;
+  var panel, micBtn, heardEl, replyEl, statusEl, stateEl, retryBtn, askInput, askSend;
+  var ttsReady = false;
+  var voices = [];
+  var micBusy = false;
+  var startFinish = null;
+  var recChunks = [];
+  var micStream = null;
+  var meterTimer = null;
   var lastHeard = '';
   var heardSomething = false;
   var errored = false;
   var restarts = 0;
   var recognition = null;
+  var mediaRecorder = null;
   var listening = false;
   var watchdog = null;
 
@@ -219,6 +245,7 @@
       'border-radius:10px;padding:7px 12px;font-size:13px;cursor:pointer}',
       '.voice-panel .ask button:focus{outline:2px solid #60a5fa;outline-offset:1px}',
       '.voice-btn:focus-visible,.voice-panel button:focus-visible,.voice-panel input:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
+      '.voice-panel .mic-state{margin:2px 0 6px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
       '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
@@ -251,6 +278,7 @@
       '</div>' +
       '<h4 class="voice-title"></h4>' +
       '<p class="status"></p>' +
+      '<p class="mic-state"></p>' +
       '<p class="heard"></p>' +
       '<button class="retry" type="button" hidden></button>' +
       '<p class="reply"></p>' +
@@ -262,6 +290,7 @@
     document.body.appendChild(panel);
 
     statusEl = panel.querySelector('.status');
+    stateEl = panel.querySelector('.mic-state');
     heardEl = panel.querySelector('.heard');
     replyEl = panel.querySelector('.reply');
     retryBtn = panel.querySelector('.retry');
@@ -308,6 +337,7 @@
     micBtn.setAttribute('aria-label', t().title);
     panel.querySelector('.voice-title').textContent = t().title;
     panel.querySelector('.hint').textContent = t().hint;
+    setStatus();
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
     if (askInput) {
@@ -365,428 +395,218 @@
     run(value);
   }
 
-  function micLevel() {
-    return new Promise(function (resolve) {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { resolve(-1); return; }
-      var stream, ctx;
-      navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-      }).then(function (s) {
-        stream = s;
-        var AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) { resolve(0); return; }
-        ctx = new AudioCtx();
-        var src = ctx.createMediaStreamSource(stream);
-        var analyser = ctx.createAnalyser();
-        analyser.fftSize = 1024;
-        src.connect(analyser);
-        var buf = new Uint8Array(analyser.fftSize);
-        var peak = 0;
-        var started = Date.now();
-        var timer = setInterval(function () {
-          analyser.getByteTimeDomainData(buf);
-          for (var i = 0; i < buf.length; i++) {
-            var v = Math.abs(buf[i] - 128);
-            if (v > peak) peak = v;
-          }
-          if (Date.now() - started > 1200) {
-            clearInterval(timer);
-            if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-            if (ctx && ctx.close) ctx.close();
-            resolve(peak);
-          }
-        }, 100);
-      }).catch(function () { resolve(-1); });
+  function openStream() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('no mediaDevices'));
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     });
   }
 
-  // The assistant pill is positioned by the page with an inline top, so moving the
-  // panel above the pill is the reliable way to keep them apart on a phone.
-  function parkDock() {
-    if (panel.hidden) {
-      if (panel.getAttribute('data-fi-voice-bottom') !== null) {
-        panel.style.removeProperty('bottom');
-        panel.removeAttribute('data-fi-voice-bottom');
-      }
-      return;
-    }
-    var dock = document.getElementById('assistantDock');
-    if (!dock) return;
-    var dockRect = dock.getBoundingClientRect();
-    if (!dockRect.height || dock.hidden) return;
-    var clear = Math.round(window.innerHeight - dockRect.top + 10);
-    panel.setAttribute('data-fi-voice-bottom', '1');
-    panel.style.setProperty('bottom', clear + 'px', 'important');
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onloadend = function () {
+        var data = String(reader.result || '');
+        var comma = data.indexOf(',');
+        resolve(comma >= 0 ? data.slice(comma + 1) : data);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
   }
 
-  function show(status, heard, reply) {
-    panel.hidden = false;
-    if (status !== undefined) statusEl.textContent = status;
-    if (heard !== undefined) heardEl.textContent = heard ? t().heard + ': "' + heard + '"' : '';
-    if (reply !== undefined) replyEl.textContent = reply;
-    if (retryBtn) {
-      retryBtn.hidden = !(lastHeard && !listening);
-      retryBtn.textContent = t().retry;
-    }
-    parkDock();
-  }
-
-  var speechQueue = [];
-  var speaking = false;
-
-  // Replies queue instead of cancelling each other, so a second answer never cuts the
-  // first one off mid-sentence for someone who cannot read the panel.
-  function speak(text) {
-    if (!text) return;
-    speechQueue.push(text);
-    if (!speaking) nextSpeech();
-  }
-
-  function nextSpeech() {
-    var text = speechQueue.shift();
-    if (!text) { speaking = false; return; }
-    speaking = true;
+  // Browser speech recognition is unreliable on some machines, so the recording itself
+  // goes to the server, which transcribes it and runs the same command pipeline.
+  async function uploadAudio(blob) {
+    if (!blob || !blob.size) { show('', '', t().nothing); return; }
+    show(t().transcribing, '', t().thinking);
+    var base64;
     try {
-      var utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = LANG_TAGS[LANG];
-      utterance.rate = 1;
-      utterance.onend = function () { speaking = false; setTimeout(nextSpeech, 120); };
-      utterance.onerror = function () { speaking = false; setTimeout(nextSpeech, 120); };
-      window.speechSynthesis.speak(utterance);
+      base64 = await blobToBase64(blob);
     } catch (e) {
-      speaking = false;
+      return answer(t().offline);
     }
-  }
-
-  function answer(text) {
-    replyEl.textContent = text;
-    speak(text);
-    return text;
-  }
-
-  function clickPage(page) {
-    var button = document.querySelector('[data-page="' + page + '"]');
-    if (button) button.click();
-  }
-
-  function setInput(selector, value) {
-    var input = document.querySelector(selector);
-    if (!input) return false;
-    input.focus();
-    input.value = value;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  }
-
-  function setSelect(selector, value) {
-    var select = document.querySelector(selector);
-    if (!select) return false;
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  }
-
-  function countCards() {
-    return document.querySelectorAll('#results .item-card').length;
-  }
-
-  function cards() {
-    return Array.prototype.slice.call(document.querySelectorAll('#results .item-card'));
-  }
-
-  async function openExplore() {
-    if (!document.querySelector('#results')) {
-      clickPage('explore');
-      await wait(500);
-    }
-  }
-
-  async function execute(action, params) {
-    params = params || {};
-    if (action === 'open_home') {
-      clickPage('home');
-      await wait(400);
-      return answer(t().home);
-    }
-
-    if (action === 'open_lost' || action === 'open_found') {
-      clickPage('explore');
-      await wait(500);
-      setSelect('#typeFilter', action === 'open_lost' ? 'lost' : 'found');
-      await wait(500);
-      return answer(statusLine());
-    }
-
-    if (action === 'open_my_ads') {
-      clickPage('my');
-      await wait(500);
-      return answer(t().myAds);
-    }
-
-    if (action === 'open_matching') {
-      await openExplore();
-      var matchButton = document.querySelector('#results [data-match]');
-      if (!matchButton) return answer(t().noMatch);
-      matchButton.click();
-      await wait(800);
-      return answer(t().matching);
-    }
-
-    if (action === 'search_name' || action === 'search_colour' || action === 'search_place') {
-      clickPage('explore');
-      await wait(500);
-      setInput('#search', params.q || '');
-      await wait(1500);
-      return answer(t().search(params.q || '', countCards()) + ' ' + statusLine());
-    }
-
-    if (action === 'filter_category') {
-      clickPage('explore');
-      await wait(500);
-      setSelect('#categoryFilter', params.category);
-      await wait(500);
-      var shown = (t().categories && t().categories[params.category]) || params.category;
-      return answer(t().category(shown, countCards()));
-    }
-
-    if (action === 'open_result') {
-      await openExplore();
-      var list = cards();
-      var index = (params.n || 1) - 1;
-      if (!list.length || !list[index]) return answer(t().noResult(params.n || 1));
-      list[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
-      await wait(500);
-      var titleEl = list[index].querySelector('h3');
-      var placeEl = list[index].querySelector('.item-foot');
-      return answer(t().result(params.n || 1, titleEl ? titleEl.textContent.trim() : '', placeEl ? placeEl.textContent.trim() : ''));
-    }
-
-    if (action === 'next_page') {
-      await openExplore();
-      var total = cards().length;
-      var more = window.scrollY + window.innerHeight + 40 < document.body.scrollHeight;
-      if (more) {
-        window.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: 'smooth' });
-        await wait(600);
-        return answer(t().more + ' ' + total + ' ads in this list.');
-      }
-      return answer(t().all + ' ' + total + ' ads.');
-    }
-
-    if (action === 'post_item') {
-      clickPage('report');
-      await wait(600);
-      var form = document.querySelector('#reportForm');
-      if (!form) return answer(t().formSignIn);
-      var titleInput = form.querySelector('input[name=title]');
-      var placeInput = form.querySelector('input[name=location]');
-      var descriptionInput = form.querySelector('textarea[name=description]');
-      var categorySelect = form.querySelector('select[name=category]');
-      var typeSelect = form.querySelector('select[name=type]');
-      if (typeSelect && params.type) {
-        typeSelect.value = params.type;
-        typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      if (categorySelect && params.category) {
-        categorySelect.value = params.category;
-        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      if (titleInput) setInput('#reportForm input[name=title]', params.title || '');
-      if (placeInput && params.place) setInput('#reportForm input[name=location]', params.place);
-      if (descriptionInput) {
-        var parts = [];
-        if (params.description) parts.push(params.description);
-        if (params.colour) parts.push(t().colourLabel + ': ' + params.colour + '.');
-        setInput('#reportForm textarea[name=description]', parts.join(' '));
-      }
-      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      await wait(400);
-      return answer(t().formReadBack(params.title || '', params.place || '', params.category || '', params.type || '', params.description || ''));
-    }
-
-    if (action === 'open_explore') {
-      clickPage('explore');
-      await wait(500);
-      setSelect('#typeFilter', 'all');
-      setSelect('#categoryFilter', 'all');
-      await wait(400);
-      return answer(statusLine());
-    }
-
-    if (action === 'filter_type') {
-      clickPage('explore');
-      await wait(500);
-      setSelect('#typeFilter', params.type || 'all');
-      await wait(500);
-      return answer(statusLine());
-    }
-
-    if (action === 'describe_page') {
-      return answer(describePage());
-    }
-
-    if (action === 'open_profile') {
-      if (!sessionStorage.getItem('fi-token')) return answer(t().signedOut);
-      window.location.href = '/profile.html';
-      return answer(t().profile);
-    }
-
-    if (action === 'open_notifications') {
-      var bell = document.getElementById('fi-bell');
-      if (bell) {
-        bell.click();
-        return answer(t().notifications);
-      }
-      return answer(t().nothing);
-    }
-
-    if (action === 'open_saved') {
-      var savedBtn = document.getElementById('fiSaved');
-      if (savedBtn) {
-        savedBtn.click();
-        return answer(t().saved);
-      }
-      return answer(t().nothing);
-    }
-
-    if (action === 'open_stats') {
-      clickPage('insights');
-      await wait(500);
-      return answer(t().stats);
-    }
-
-    if (action === 'open_post') {
-      clickPage('report');
-      await wait(600);
-      return answer(t().post);
-    }
-
-    if (action === 'clarify') {
-      var asked = params.question || t().nothing;
-      answer(asked);
-      var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (Recognition) {
-        await wait(1400);
-        start();
-      }
-      return asked;
-    }
-
-    if (action === 'stop_listening') {
-      stop();
-      return answer(t().stopped);
-    }
-
-    return answer(t().nothing);
-  }
-
-  async function run(heard) {
-    var text = String(heard || '').trim();
-    if (!text) return;
-    lastHeard = text;
-    show(t().thinking, text, '');
+    var response;
     var reply;
     try {
-      var response = await fetch('/api/ai/voice', {
+      response = await fetch('/api/ai/voice/audio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text, lang: LANG })
+        body: JSON.stringify({ audio: base64, mime: blob.type || 'audio/webm', lang: LANG })
       });
       reply = await response.json();
     } catch (e) {
       return answer(t().offline);
     }
     if (!response.ok || !reply || !reply.action) return answer(t().offline);
-    statusEl.textContent = '';
+    if (reply.heard) show('', reply.heard, t().thinking);
+    if (reply.action === 'unknown') return answer(t().nothing);
     return execute(reply.action, reply.params || {});
   }
 
   async function start() {
-    if (!listening) {
-      show(t().listening, '', '');
-      var level = await micLevel();
-      if (level === -1) { show('', '', t().blocked); return; }
-      if (level < 4) { show('', '', t().quietMic); }
-    }
-    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      show('', '', t().noSpeech);
+    if (listening) { stop(); return; }
+    listening = true;
+    micBusy = true;
+    micBtn.classList.add('live');
+    show(t().listening, '', '');
+    setStatus();
+
+    var stream;
+    try {
+      stream = await openStream();
+    } catch (e) {
+      listening = false;
+      micBusy = false;
+      micBtn.classList.remove('live');
+      show('', '', t().blocked);
+      setStatus();
       return;
     }
+    micStream = stream;
+
+    recChunks = [];
+    var recorder = null;
     try {
-      recognition = new Recognition();
-      recognition.lang = LANG_TAGS[LANG];
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-      recognition.continuous = false;
-      recognition.onspeechstart = function () {
-        heardSomething = true;
-        clearTimeout(watchdog);
-      };
-      recognition.onspeechend = function () {
-        try { recognition.stop(); } catch (e) { /* already stopped */ }
-      };
-      recognition.onstart = function () {
-        clearTimeout(watchdog);
-        heardSomething = false;
-        errored = false;
-        listening = true;
-        micBtn.classList.add('live');
-        show(t().listening, '', '');
-      };
-      recognition.onresult = function (event) {
-        clearTimeout(watchdog);
-        heardSomething = true;
-        var said = event.results[0][0].transcript;
-        show('', said, t().thinking);
-        run(said);
-      };
-      recognition.onerror = function (event) {
-        clearTimeout(watchdog);
-        errored = true;
-        listening = false;
-        micBtn.classList.remove('live');
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') show('', '', t().blocked);
-        else if (event.error === 'no-speech') show('', '', t().nothing);
-        else show('', '', t().noSpeech);
-      };
-      recognition.onend = function () {
-        listening = false;
-        micBtn.classList.remove('live');
-        // Chrome sometimes ends the turn before any speech arrives; give it two more tries.
-        if (!heardSomething && !errored && restarts < 2) {
-          restarts++;
-          try { recognition.start(); } catch (e) { /* give up quietly */ }
-        }
-      };
-      show(t().listening, '', '');
-      recognition.start();
-      // Some browsers never report a blocked microphone, they just stay silent.
-      // Wait long enough for speech to start before calling the mic blocked.
-      restarts = 0;
-      clearTimeout(watchdog);
-      watchdog = setTimeout(function () {
-        if (!heardSomething) {
-          show('', '', t().blocked);
-          stop();
-        }
-      }, 12000);
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+      recorder.start();
+      mediaRecorder = recorder;
     } catch (e) {
-      show('', '', t().noSpeech);
+      recorder = null;
+      mediaRecorder = null;
     }
+
+    // Optional fast path: only used when the browser really returns words.
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var quick = null;
+    var quickText = '';
+    if (Recognition) {
+      try {
+        quick = new Recognition();
+        quick.lang = LANG_TAGS[LANG];
+        quick.interimResults = false;
+        quick.maxAlternatives = 1;
+        quick.onresult = function (event) {
+          var first = event.results && event.results[0] && event.results[0][0];
+          if (first && first.transcript) quickText = first.transcript;
+        };
+        quick.onerror = function () { /* the recording is the fallback */ };
+        quick.start();
+      } catch (e) {
+        quick = null;
+      }
+    }
+    recognition = quick;
+
+    var AudioCtx = window.AudioContext || window.webkitAudioContext;
+    var ctx = null;
+    var spoke = false;
+    var quietSince = 0;
+    var startedAt = Date.now();
+    if (AudioCtx) {
+      try {
+        ctx = new AudioCtx();
+        var source = ctx.createMediaStreamSource(stream);
+        var analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        var buf = new Uint8Array(analyser.fftSize);
+        clearInterval(meterTimer);
+        meterTimer = setInterval(function () {
+          analyser.getByteTimeDomainData(buf);
+          var peak = 0;
+          for (var i = 0; i < buf.length; i++) {
+            var v = Math.abs(buf[i] - 128);
+            if (v > peak) peak = v;
+          }
+          var now = Date.now();
+          if (peak > 6) { spoke = true; quietSince = 0; }
+          else if (spoke && !quietSince) { quietSince = now; }
+          if ((spoke && quietSince && now - quietSince > 1200) || now - startedAt > 10000) finish();
+        }, 100);
+      } catch (e) {
+        ctx = null;
+      }
+    }
+
+    var finishing = false;
+    function finish() {
+      if (finishing) return;
+      finishing = true;
+      clearInterval(meterTimer);
+      meterTimer = null;
+      if (recognition) { try { recognition.stop(); } catch (e) { /* already stopped */ } }
+      var done = function () {
+        if (ctx && ctx.close) { try { ctx.close(); } catch (e) { /* already closed */ } }
+        if (micStream) {
+          micStream.getTracks().forEach(function (tr) { tr.stop(); });
+          micStream = null;
+        }
+        listening = false;
+        micBusy = false;
+        startFinish = null;
+        micBtn.classList.remove('live');
+        setStatus();
+        if (quickText && quickText.trim().length > 1) {
+          show('', quickText, t().thinking);
+          run(quickText);
+          return;
+        }
+        var blob = null;
+        if (recChunks.length) {
+          try { blob = new Blob(recChunks, { type: (recorder && recorder.mimeType) || 'audio/webm' }); } catch (e) { blob = null; }
+        }
+        recChunks = [];
+        if (!spoke && (!blob || blob.size < 1200)) {
+          show('', '', t().nothing);
+          return;
+        }
+        uploadAudio(blob);
+      };
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.onstop = done;
+        try { mediaRecorder.stop(); } catch (e) { done(); }
+      } else {
+        done();
+      }
+    }
+    startFinish = finish;
+
+    clearTimeout(watchdog);
+    watchdog = setTimeout(function () {
+      if (!spoke && listening) {
+        show('', '', t().blocked);
+        finish();
+      }
+    }, 12000);
   }
 
   function stop() {
     clearTimeout(watchdog);
     speechQueue.length = 0;
-    if (recognition) {
-      try { recognition.stop(); } catch (e) { /* already stopped */ }
+    if (startFinish) {
+      var finishNow = startFinish;
+      try { finishNow(); } catch (e) { /* already finished */ }
     }
+    if (recognition) { try { recognition.stop(); } catch (e) { /* already stopped */ } }
+    if (micStream) {
+      micStream.getTracks().forEach(function (tr) { tr.stop(); });
+      micStream = null;
+    }
+    clearInterval(meterTimer);
+    meterTimer = null;
     listening = false;
+    micBusy = false;
     if (micBtn) micBtn.classList.remove('live');
+    setStatus();
   }
 
   function mount() {
+    if (window.speechSynthesis) {
+      loadVoices();
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
     if (!localStorage.getItem('fi-voice-lang')) LANG = siteLang();
     if (!document.getElementById('voiceBtn')) buildUi();
     relabel();
