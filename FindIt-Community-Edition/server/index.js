@@ -51,6 +51,7 @@ async function realAIChatInner(req,res,db){
 }
 async function api(req,res,url){const route=url.pathname;try{let db;try{db=load()}catch(le){const err=new Error('Database unavailable');err.cause=le;throw err}const user=auth.current(req,db);if(await require('./proofs')(route,req,res,db,{json,body,save,crypto,user,activity}))return;
 if(await require('./alerts')(route,req,res,db,{json,body,save,crypto,user,activity}))return;
+if(await require('./complaints')(route,req,res,db,{json,body,save,crypto,user,activity}))return;
 if(route==='/api/health'&&req.method==='GET'){const sh=storeHealth();return json(res,200,{ok:sh.ok!==false,storage:sh.mode,storageOk:sh.ok,time:new Date().toISOString()})}
 if(route==='/api/ready'&&req.method==='GET'){const sh=storeHealth();return json(res,sh.ok!==false?200:503,{ready:sh.ok!==false,storage:sh.mode})}
 if(route==='/api/ai/status'&&req.method==='GET')return json(res,200,{configured:Boolean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fallback:process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',lastError:lastAiError});
