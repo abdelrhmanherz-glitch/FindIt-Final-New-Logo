@@ -223,7 +223,10 @@ async function askGemini(key, text, lang) {
  'that offers the closest choices inside the question itself, for example: "Did you mean show the lost ' +
  'items, or search by name?" Never invent a command outside the list.\n' +
  'A bare noun with no verb is still a command: "items", "explore", "listings" mean open_explore; ' +
- '"keys", "bags" mean filter_category. A one-word answer is a full answer: if you asked a question and ' +
+ '"keys", "bags" mean filter_category. When the sentence itself says search, look for or find ' +
+ '(or ara, bul, "دور على"), use search_name even if the word is also a category name: "search for keys" ' +
+ 'is search_name with q=keys, while plain "keys" is filter_category Keys. ' +
+ 'A one-word answer is a full answer: if you asked a question and ' +
  'he replies with one word such as "lost", "found", "yes" or "no", read it as that choice.\n' +
  'He is speaking ' + lang + ' now.\n' +
  'Sentence: ' + JSON.stringify(text);
