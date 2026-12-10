@@ -495,7 +495,9 @@
       if (lang === want && !exact) exact = voices[i];
       if (lang.slice(0, 2) === base && !loose) loose = voices[i];
     }
-    return exact || loose || voices[0] || null;
+    // No voice for this language: leave the voice unset so the browser picks
+    // the best match for utterance.lang instead of reading it in another language.
+    return exact || loose || null;
   }
 
   function setStatus() {
