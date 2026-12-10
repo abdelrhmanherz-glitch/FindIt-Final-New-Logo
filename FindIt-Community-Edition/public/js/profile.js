@@ -109,7 +109,7 @@
     if (!box) {
       box = document.createElement('div');
       box.id = 'profileToast';
-      box.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#0f172a;color:#e8f0ff;padding:10px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.15);font-size:14px;z-index:80';
+      box.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--panel);color:var(--text);padding:10px 18px;border-radius:999px;border:1px solid var(--border);box-shadow:var(--shadow);font-size:14px;z-index:80';
       document.body.appendChild(box);
     }
     box.textContent = message;
@@ -287,6 +287,24 @@
     if (me) renderProfile(); else renderGate();
   });
 
+  function paintTheme() {
+    var btn = el('themeBtn');
+    if (btn) btn.textContent = document.body.classList.contains('light') ? '\u2600' : '\u263e';
+  }
+
+  el('themeBtn').addEventListener('click', function () {
+    var light = !document.body.classList.contains('light');
+    document.body.classList.toggle('light', light);
+    try { localStorage.setItem('fi-theme', light ? 'light' : 'dark'); } catch (e) {}
+    paintTheme();
+  });
+
+  window.addEventListener('storage', function (event) {
+    if (event.key !== 'fi-theme') return;
+    document.body.classList.toggle('light', (event.newValue || 'dark') === 'light');
+    paintTheme();
+  });
+
   el('signOutBtn').addEventListener('click', function () {
     sessionStorage.removeItem('fi-token');
     token = '';
@@ -294,6 +312,7 @@
   });
 
   renderShell();
+  paintTheme();
   if (!token) {
     renderGate();
   } else {
