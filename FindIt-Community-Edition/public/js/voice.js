@@ -253,20 +253,23 @@
     panel.querySelector('.hint').textContent = t().hint;
   }
 
+  // The assistant pill is positioned by the page with an inline top, so moving the
+  // panel above the pill is the reliable way to keep them apart on a phone.
   function parkDock() {
-    var dock = document.getElementById('assistantDock');
-    if (!dock) return;
     if (panel.hidden) {
-      if (dock.getAttribute('data-fi-voice-bottom') !== null) {
-        dock.style.removeProperty('bottom');
-        dock.removeAttribute('data-fi-voice-bottom');
+      if (panel.getAttribute('data-fi-voice-bottom') !== null) {
+        panel.style.removeProperty('bottom');
+        panel.removeAttribute('data-fi-voice-bottom');
       }
       return;
     }
-    dock.setAttribute('data-fi-voice-bottom', '1');
-    var rect = panel.getBoundingClientRect();
-    var clear = Math.round(window.innerHeight - rect.top + 12);
-    dock.style.setProperty('bottom', clear + 'px', 'important');
+    var dock = document.getElementById('assistantDock');
+    if (!dock) return;
+    var dockRect = dock.getBoundingClientRect();
+    if (!dockRect.height || dock.hidden) return;
+    var clear = Math.round(window.innerHeight - dockRect.top + 10);
+    panel.setAttribute('data-fi-voice-bottom', '1');
+    panel.style.setProperty('bottom', clear + 'px', 'important');
   }
 
   function show(status, heard, reply) {
