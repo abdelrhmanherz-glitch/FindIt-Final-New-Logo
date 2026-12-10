@@ -96,7 +96,7 @@
     ar: { lost: 'المفقودات', found: 'الموجودات' }
   };
 
-  var LANG = 'en';
+  var LANG = localStorage.getItem('fi-voice-lang') || 'en';
   var panel, micBtn, heardEl, replyEl, statusEl;
   var recognition = null;
   var listening = false;
@@ -131,6 +131,10 @@
       '.voice-panel p{margin:0 0 6px}',
       '.voice-panel .heard{font-weight:600}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
+      '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
+      '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
+      'border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}',
+      '.voice-panel .langs button.on{background:#2563eb;border-color:#2563eb;color:#fff}',
       '.voice-panel .close{position:absolute;top:8px;right:10px;background:none;border:0;color:#cfe0ff;',
       'font-size:18px;cursor:pointer;line-height:1}',
       '@media(max-width:640px){.voice-btn{left:12px;bottom:76px;padding:11px 16px}.voice-panel{left:12px;bottom:138px}}'
@@ -151,6 +155,11 @@
     panel.hidden = true;
     panel.innerHTML =
       '<button class="close" type="button" aria-label="Close">&times;</button>' +
+      '<div class="langs">' +
+        '<button type="button" data-lang="tr">Türkçe</button>' +
+        '<button type="button" data-lang="en">English</button>' +
+        '<button type="button" data-lang="ar">العربية</button>' +
+      '</div>' +
       '<h4 class="voice-title"></h4>' +
       '<p class="status"></p>' +
       '<p class="heard"></p>' +
@@ -169,12 +178,26 @@
     panel.querySelector('.close').addEventListener('click', function () {
       panel.hidden = true;
     });
+    Array.prototype.slice.call(panel.querySelectorAll('.langs button')).forEach(function (b) {
+      b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
+    });
     relabel();
+  }
+
+  function setLang(code) {
+    if (!TEXT[code]) return;
+    LANG = code;
+    localStorage.setItem('fi-voice-lang', code);
+    stop();
+    relabel();
+    show('', '', '');
   }
 
   function relabel() {
     if (!micBtn) return;
-    LANG = siteLang();
+    Array.prototype.slice.call(panel.querySelectorAll('.langs button')).forEach(function (b) {
+      b.className = b.getAttribute('data-lang') === LANG ? 'on' : '';
+    });
     micBtn.querySelector('.voice-label').textContent = t().mic;
     micBtn.setAttribute('aria-label', t().title);
     panel.querySelector('.voice-title').textContent = t().title;
@@ -347,6 +370,17 @@
       return answer(t().formReady(params.title || ''));
     }
 
+    if (action === 'clarify') {
+      var asked = params.question || t().nothing;
+      answer(asked);
+      var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (Recognition) {
+        await wait(1400);
+        start();
+      }
+      return asked;
+    }
+
     if (action === 'stop_listening') {
       stop();
       return answer(t().stopped);
@@ -435,6 +469,7 @@
   }
 
   function mount() {
+    if (!localStorage.getItem('fi-voice-lang')) LANG = siteLang();
     if (!document.getElementById('voiceBtn')) buildUi();
     relabel();
   }
