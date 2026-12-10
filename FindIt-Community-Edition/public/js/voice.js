@@ -46,6 +46,7 @@
       noSpeech: 'I did not hear anything. Tap the mic and speak right after it lights up.',
       assistant: 'FindIt Assistant',
       wakeToggle: 'Listen: Hey FindIt',
+      wakeHint: 'Say "Hey FindIt" to call the assistant.',
       wakeOn: 'listening for "Hey FindIt"',
       wakeOff: 'wake word off',
       wakeHeard: "I'm listening",
@@ -115,6 +116,7 @@
       noSpeech: 'Hiçbir şey duymadım. Mikrofona dokun ve ışık yanınca konuş.',
       assistant: 'FindIt Asistanı',
       wakeToggle: 'Dinle: Hey FindIt',
+      wakeHint: 'Asistani cagirmak icin "Hey FindIt" de.',
       wakeOn: '"Hey FindIt" dinleniyor',
       wakeOff: 'uyandırma sözcüğü kapalı',
       wakeHeard: 'Dinliyorum',
@@ -184,6 +186,7 @@
       noSpeech: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم مباشرة بعد أن يضيء.',
       assistant: 'مساعد FindIt',
       wakeToggle: 'استمع: Hey FindIt',
+      wakeHint: 'قل "Hey FindIt" لتنادي المساعد.',
       wakeOn: 'أستمع إلى "Hey FindIt"',
       wakeOff: 'كلمة التنبيه متوقفة',
       wakeHeard: 'أنا أسمع',
@@ -258,8 +261,21 @@
     return TEXT[saved] ? saved : 'en';
   }
 
+  // The answer follows the language he typed or spoke. The panel's own language
+  // is only the fallback when the sentence itself gives no clue.
+  var answerLang = null;
+
+  function detectLang(text) {
+    var s = String(text || '');
+    if (/[\u0600-\u06FF]/.test(s)) return 'ar';
+    if (/[çğıöşüÇĞİÖŞÜ]/.test(s)) return 'tr';
+    if (/\b(merhaba|selam|bugun|bugün|hava|nasil|nasıl|bul|bulur|ara|kayip|kayıp|esya|eşya|ac|aç|goster|göster|lutfen|lütfen|evet|hayir|hayır|ilan|ilanlar|semsiye|şemsiye|anahtar|canta|çanta)\b/i.test(s)) return 'tr';
+    if (/[a-z]/i.test(s)) return 'en';
+    return null;
+  }
+
   function t() {
-    return TEXT[LANG];
+    return TEXT[answerLang || LANG] || TEXT[LANG];
   }
 
   function wait(ms) {
@@ -316,7 +332,15 @@
       '.voice-panel .langs button.on{background:#2563eb;border-color:#2563eb;color:#fff}',
       '.voice-panel .close{position:absolute;top:8px;right:10px;background:none;border:0;color:#cfe0ff;',
       'font-size:18px;cursor:pointer;line-height:1}',
-      '@media(max-width:640px){.voice-btn{left:12px;bottom:78px;width:58px;height:58px}.voice-btn .voice-icon{font-size:25px}.voice-panel{left:12px;bottom:146px}}'
+      '@media(max-width:640px){.voice-btn{left:12px;bottom:78px;width:58px;height:58px}.voice-btn .voice-icon{font-size:25px}.voice-panel{left:12px;bottom:146px}}',
+      '@media(max-width:900px){#chatWindow{height:min(88vh,780px)!important;max-height:88vh!important;display:flex!important;flex-direction:column!important}}',
+      '#chatWindow #chatLog{flex:1 1 auto!important;min-height:42vh!important;max-height:none!important;overflow-y:auto!important}',
+      '#chatWindow #chatOptions{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;gap:6px!important;padding:2px 0 6px!important;height:auto!important;max-height:46px!important;margin:0!important}',
+      '#chatWindow #chatOptions>*{flex:0 0 auto!important;white-space:nowrap!important;font-size:12px!important;padding:5px 10px!important;border-radius:999px!important}',
+      '.voice-panel .hint,.voice-panel .shortcut{display:none!important}',
+      '.voice-panel .wake-hint{display:block;font-size:11px;opacity:.6;margin:2px 0 4px}',
+      '.voice-panel .langs button{min-width:36px;font-weight:700}',
+      '.voice-panel .panel-mic{padding:8px 9px}'
     ].join('');
     document.head.appendChild(style);
 
@@ -336,18 +360,18 @@
     panel.innerHTML =
       '<button class="close" type="button" aria-label="Close">&times;</button>' +
       '<div class="langs">' +
-        '<button type="button" data-lang="tr" title="Türkçe" aria-label="Türkçe">T</button>' +
-        '<button type="button" data-lang="en" title="English" aria-label="English">E</button>' +
         '<button type="button" data-lang="ar" title="العربية" aria-label="العربية">A</button>' +
+        '<button type="button" data-lang="tr" title="Türkçe" aria-label="Türkçe">Tü</button>' +
+        '<button type="button" data-lang="en" title="English" aria-label="English">E</button>' +
       '</div>' +
       '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
+      '<small class="wake-hint"></small>' +
       '<p class="status"></p>' +
       '<p class="mic-state"></p>' +
       '<p class="heard"></p>' +
       '<button class="retry" type="button" hidden></button>' +
       '<p class="reply"></p>' +
-      '<small class="hint"></small>' +
-      '<small class="shortcut"></small>';
+      '';
     document.body.appendChild(panel);
 
     statusEl = panel.querySelector('.status');
@@ -361,7 +385,7 @@
     panelMic = document.createElement('button');
     panelMic.type = 'button';
     panelMic.className = 'panel-mic';
-    panelMic.innerHTML = '<span aria-hidden="true">&#127908;</span><span class="panel-mic-label"></span>';
+    panelMic.innerHTML = '<span aria-hidden="true">&#127908;</span>';
     panelMic.addEventListener('click', function () { if (listening) stop(); else start(); });
     retryBtn.addEventListener('click', function () {
       // Always record again; reusing the last sentence would repeat an old answer.
@@ -399,7 +423,8 @@
     });
     micBtn.title = t().mic;
     micBtn.setAttribute('aria-label', t().title);
-    panel.querySelector('.hint').textContent = t().hint;
+    var wakeHintEl = panel.querySelector('.wake-hint');
+    if (wakeHintEl) wakeHintEl.textContent = t().wakeHint;
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
     if (askInput) askInput.setAttribute('aria-label', t().ask);
@@ -411,8 +436,6 @@
     }
     if (shortcutEl) shortcutEl.textContent = t().shortcut;
     if (panelMic) {
-      var micLabel = panelMic.querySelector('.panel-mic-label');
-      if (micLabel) micLabel.textContent = listening ? t().micStop : t().micSpeak;
       panelMic.setAttribute('aria-label', listening ? t().micStop : t().micSpeak);
     }
     if (micBtn) {
@@ -575,7 +598,7 @@
   }
 
   function pickVoice() {
-    var want = LANG_TAGS[LANG] || 'en-US';
+    var want = LANG_TAGS[answerLang || LANG] || 'en-US';
     var base = want.slice(0, 2);
     var exact = null;
     var loose = null;
@@ -591,7 +614,7 @@
 
   function setStatus() {
     if (!stateEl) return;
-    stateEl.textContent = (listening ? t().recording : t().micReady) + ' · ' + (ttsReady ? t().ttsOn : t().ttsOff) + ' · ' + (wakeOn ? t().wakeOn : (wakeNeedsGesture ? t().wakePending : t().wakeOff));
+    stateEl.textContent = listening ? t().recording : '';
   }
 
   // Replies queue instead of cancelling each other, so a second answer never cuts the
@@ -614,7 +637,7 @@
         return;
       }
       var utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = LANG_TAGS[LANG];
+      utterance.lang = LANG_TAGS[answerLang || LANG];
       var voice = pickVoice();
       if (voice) utterance.voice = voice;
       utterance.rate = 1;
@@ -856,21 +879,24 @@
     var text = String(heard || '').trim();
     if (!text) return;
     lastHeard = text;
+    answerLang = detectLang(text) || LANG;
     show(t().thinking, text, '');
     var reply;
     try {
       var response = await fetch('/api/ai/voice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text, lang: LANG })
+        body: JSON.stringify({ text: text, lang: answerLang })
       });
       reply = await response.json();
+      if (!response.ok || !reply || !reply.action) return answer(t().offline);
+      statusEl.textContent = '';
+      return await execute(reply.action, reply.params || {});
     } catch (e) {
       return answer(t().offline);
+    } finally {
+      answerLang = null;
     }
-    if (!response.ok || !reply || !reply.action) return answer(t().offline);
-    statusEl.textContent = '';
-    return execute(reply.action, reply.params || {});
   }
 
   async function start() {
