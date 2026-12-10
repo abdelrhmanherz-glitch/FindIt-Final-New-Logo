@@ -18,6 +18,7 @@
       noStudentNo: 'Not set',
       verified: 'Verified student',
       verifiedSoon: 'Student card check coming soon',
+      cardLocked: 'Read from your student card',
       myAds: 'My ads',
       openAds: 'Open',
       resolvedAds: 'Resolved',
@@ -49,6 +50,7 @@
       noStudentNo: 'Belirtilmedi',
       verified: 'Doğrulanmış öğrenci',
       verifiedSoon: 'Öğrenci kartı doğrulaması yakında',
+      cardLocked: 'Öğrenci kartınızdan okundu',
       myAds: 'İlanlarım',
       openAds: 'Açık',
       resolvedAds: 'Bulundu',
@@ -175,10 +177,13 @@
           '<h1>' + esc(me.name) + '</h1>' +
           '<p>' + esc(me.email) + '</p>' +
           '<div class="profile-facts">' +
-            '<span><b>' + esc(t().studentNo) + '</b>' + esc(me.studentNo || t().noStudentNo) + '</span>' +
+            '<span><b>' + esc(t().studentNo) + '</b>' + esc(me.studentNo || t().noStudentNo) + (me.cardVerified ? ' &#10003;' : '') + '</span>' +
             '<span><b>' + esc(t().joined) + '</b>' + esc(dateLabel(me.joinedAt) || '—') + '</span>' +
           '</div>' +
-          '<div class="verified-slot" title="' + esc(t().verifiedSoon) + '">&#9679; ' + esc(t().verifiedSoon) + '</div>' +
+          (me.cardVerified
+            ? '<div class="verified-slot" style="border-color:rgba(52,211,153,.45);color:#34d399" title="' + esc(t().cardLocked) + '">&#10003; ' + esc(t().verified) + '</div>'
+            : '<div class="verified-slot" title="' + esc(t().verifiedSoon) + '">&#9679; ' + esc(t().verifiedSoon) + '</div>') +
+          (me.cardVerified ? '<p style="opacity:.6;font-size:12px;margin-top:6px">' + esc(t().cardLocked) + '</p>' : '') +
           '<div class="photo-actions">' +
             '<button class="btn" id="pickPhoto" type="button">' + esc(t().changePhoto) + '</button>' +
             (me.photo ? '<button class="btn ghost" id="clearPhoto" type="button">' + esc(t().removePhoto) + '</button>' : '') +
