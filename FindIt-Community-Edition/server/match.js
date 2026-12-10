@@ -42,18 +42,22 @@ function coloursIn(text){
   for(const word of tokens(text)){const colour=colourOf.get(word);if(colour)found.add(colour)}
   return found;
 }
-// The item name is the title without colour words and filler words.
-function nameWords(item){
-  return new Set(tokens(item.title).filter(w=>!colourOf.has(w)&&!stop.has(w)).map(singular));
+// The item name is the head noun: the last word of the title once colour
+// words and filler words are removed. Turkish and English both put it last,
+// so "Black wireless headphones" and "Headphones" are both "headphones".
+function itemName(item){
+  const list=tokens(item.title).filter(w=>!colourOf.has(w)&&!stop.has(w)).map(singular);
+  return list.length?list[list.length-1]:'';
 }
 function itemColours(item){
   const inTitle=coloursIn(item.title);
   return inTitle.size?inTitle:coloursIn(item.description);
 }
-// Extra details are description words that are neither the item name nor a colour.
+// Extra details are the other words of the title and the description:
+// everything except the item name, colour words and filler words.
 function detailWords(item){
-  const name=nameWords(item);
-  return new Set(tokens(item.description).filter(w=>w.length>2&&!stop.has(w)&&!colourOf.has(w)&&!name.has(singular(w))).map(singular));
+  const name=itemName(item);
+  return new Set(tokens(item.title+' '+(item.description||'')).filter(w=>w.length>2&&!stop.has(w)&&!colourOf.has(w)).map(singular).filter(w=>w!==name));
 }
 function normalPlace(value){
   return String(value||'').toLowerCase().replace(/[^a-z0-9ğüşöçıi\u0600-\u06FF ]/gi,' ').replace(/\s+/g,' ').trim();
@@ -62,22 +66,14 @@ function samePlace(a,b){
   const x=normalPlace(a.location),y=normalPlace(b.location);
   return Boolean(x)&&x===y;
 }
-// The two names must be the same set of words: "Wireless headphones" and
-// "Black wireless headphones" both reduce to the same name, while "Umbrella"
-// and "Blue umbrella case" stay different items.
-function sameName(a,b){
-  const x=nameWords(a),y=nameWords(b);
-  if(!x.size||x.size!==y.size)return false;
-  for(const word of x)if(!y.has(word))return false;
-  return true;
-}
 function words(text){
   return new Set(tokens(text).filter(w=>w.length>2&&!stop.has(w)));
 }
 function score(a,b){
   if(a.id===b.id||a.type===b.type||a.status!=='open'||b.status!=='open')return 0;
-  // The name decides whether the two reports are about the same thing at all.
-  if(!sameName(a,b))return 0;
+  // A different item noun means the two reports are about different things.
+  const nameA=itemName(a);
+  if(!nameA||nameA!==itemName(b))return 0;
   let total=40;
   const coloursA=itemColours(a),coloursB=itemColours(b);
   if([...coloursA].some(c=>coloursB.has(c)))total+=20;
