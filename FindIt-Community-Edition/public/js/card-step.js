@@ -10,8 +10,6 @@
       note: 'We read your card once to check your name and student number. The photo is never stored.',
       take: 'Take photo',
       pick: 'Choose from gallery',
-      skip: 'Use what I typed',
-      rule: 'Student number must be 9 digits and start with 2',
       opening: 'Opening the camera...',
       ready: 'Hold the front of your card in the frame, then tap Take photo.',
       noCam: 'No camera here. Choose a photo from your gallery instead.',
@@ -27,8 +25,6 @@
       note: 'Adinizi ve ogrenci numaranizi kontrol etmek icin kartinizi bir kez okuyoruz. Fotograf hicbir zaman saklanmaz.',
       take: 'Fotograf cek',
       pick: 'Galeriden sec',
-      skip: 'Yazdiklarimi kullan',
-      rule: 'Ogrenci numarasi 9 haneli olmali ve 2 ile baslamali',
       opening: 'Kamera aciliyor...',
       ready: 'Kartinizin on yuzunu cerceveye alin ve Fotograf cek dugmesine dokunun.',
       noCam: 'Kamera yok. Galeriden bir fotograf secin.',
@@ -87,7 +83,6 @@
       '<button type="button" class="btn" id="fiTake">' + t.take + '</button>' +
       '<label class="btn ghost" style="cursor:pointer;margin:0;display:inline-block">' + t.pick +
       '<input type="file" id="fiFile" accept="image/*" style="display:none"></label>' +
-      '<button type="button" class="btn ghost" id="fiSkip">' + t.skip + '</button>' +
       '</div>';
     form.parentNode.insertBefore(panel, form);
 
@@ -109,17 +104,6 @@
       panel.remove();
       form.style.display = '';
     }
-
-    panel.querySelector('#fiSkip').addEventListener('click', function () {
-      // No card read: the typed values have to stand on their own.
-      if (!/^2[0-9]{8}$/.test(String(d.studentNo || '').trim())) {
-        close();
-        box.textContent = t.rule;
-        return;
-      }
-      close();
-      send(form, 'register', d, box, null);
-    });
 
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       msg.textContent = t.opening;
@@ -183,7 +167,6 @@
           msg.innerHTML = '<b>' + t.got + '</b> ' + esc(x.j.name) + ' &middot; ' + esc(x.j.studentNo) +
             (x.j.status === 'review' ? ' (' + t.review + ')' : '');
           panel.querySelector('#fiTake').disabled = true;
-          panel.querySelector('#fiSkip').style.display = 'none';
           var go = document.createElement('button');
           go.type = 'button';
           go.className = 'btn';
