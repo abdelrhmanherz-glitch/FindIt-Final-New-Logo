@@ -25,6 +25,9 @@
       stats: 'I opened the stats page.',
       post: 'This is the post form. Fill it and tap Publish.',
       retry: 'Try again',
+      ask: 'Type or speak',
+      send: 'Send',
+      quietMic: 'Your microphone is very quiet. Move closer, check the input level, or type the command below.',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
@@ -62,6 +65,9 @@
       stats: 'İstatistikler sayfasını açtım.',
       post: 'İlan formu burada. Doldur ve Yayınla düğmesine bas.',
       retry: 'Tekrar dene',
+      ask: 'Yaz veya konuş',
+      send: 'Gönder',
+      quietMic: 'Mikrofon çok sessiz. Biraz yaklaş, giriş seviyesini kontrol et ya da aşağıya komutu yaz.',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
@@ -99,6 +105,9 @@
       stats: 'فتحت صفحة الإحصائيات.',
       post: 'استمارة النشر هنا. املأها واضغط نشر.',
       retry: 'حاول مرة أخرى',
+      ask: 'اكتب أو تكلم',
+      send: 'إرسال',
+      quietMic: 'الميكروفون خافت جداً. اقترب أكثر أو اكتب الأمر في الأسفل.',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
@@ -130,7 +139,7 @@
   };
 
   var LANG = localStorage.getItem('fi-voice-lang') || 'en';
-  var panel, micBtn, heardEl, replyEl, statusEl, retryBtn;
+  var panel, micBtn, heardEl, replyEl, statusEl, retryBtn, askInput, askSend;
   var lastHeard = '';
   var heardSomething = false;
   var errored = false;
@@ -172,6 +181,13 @@
       '.voice-panel .retry{margin:2px 0 8px;border:1px solid rgba(255,255,255,.28);background:transparent;',
       'color:#dce8ff;border-radius:999px;padding:3px 12px;font-size:12px;cursor:pointer}',
       '.voice-panel .retry:hover{background:rgba(255,255,255,.1)}',
+      '.voice-panel .ask{display:flex;gap:6px;margin:8px 0 0}',
+      '.voice-panel .ask input{flex:1;min-width:0;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06);',
+      'color:#eaf1ff;border-radius:10px;padding:7px 10px;font-size:13px}',
+      '.voice-panel .ask input:focus{outline:2px solid #60a5fa;outline-offset:1px}',
+      '.voice-panel .ask button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#eaf1ff;',
+      'border-radius:10px;padding:7px 12px;font-size:13px;cursor:pointer}',
+      '.voice-panel .ask button:focus{outline:2px solid #60a5fa;outline-offset:1px}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
       '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
@@ -207,6 +223,10 @@
       '<p class="heard"></p>' +
       '<button class="retry" type="button" hidden></button>' +
       '<p class="reply"></p>' +
+      '<div class="ask">' +
+        '<input class="ask-input" type="text" autocomplete="off">' +
+        '<button class="ask-send" type="button"></button>' +
+      '</div>' +
       '<small class="hint"></small>';
     document.body.appendChild(panel);
 
@@ -214,6 +234,12 @@
     heardEl = panel.querySelector('.heard');
     replyEl = panel.querySelector('.reply');
     retryBtn = panel.querySelector('.retry');
+    askInput = panel.querySelector('.ask-input');
+    askSend = panel.querySelector('.ask-send');
+    askSend.addEventListener('click', function () { sendTyped(); });
+    askInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
+    });
     retryBtn.addEventListener('click', function () {
       if (lastHeard) run(lastHeard);
       else start();
@@ -251,6 +277,57 @@
     micBtn.setAttribute('aria-label', t().title);
     panel.querySelector('.voice-title').textContent = t().title;
     panel.querySelector('.hint').textContent = t().hint;
+    if (askInput) {
+      askInput.placeholder = t().ask;
+      askInput.setAttribute('aria-label', t().ask);
+    }
+    if (askSend) {
+      askSend.textContent = t().send;
+      askSend.setAttribute('aria-label', t().send);
+    }
+  }
+
+  function sendTyped() {
+    var value = askInput ? String(askInput.value || '').trim() : '';
+    if (!value) return;
+    if (askInput) askInput.value = '';
+    stop();
+    run(value);
+  }
+
+  function micLevel() {
+    return new Promise(function (resolve) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { resolve(-1); return; }
+      var stream, ctx;
+      navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+      }).then(function (s) {
+        stream = s;
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) { resolve(0); return; }
+        ctx = new AudioCtx();
+        var src = ctx.createMediaStreamSource(stream);
+        var analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        src.connect(analyser);
+        var buf = new Uint8Array(analyser.fftSize);
+        var peak = 0;
+        var started = Date.now();
+        var timer = setInterval(function () {
+          analyser.getByteTimeDomainData(buf);
+          for (var i = 0; i < buf.length; i++) {
+            var v = Math.abs(buf[i] - 128);
+            if (v > peak) peak = v;
+          }
+          if (Date.now() - started > 1200) {
+            clearInterval(timer);
+            if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+            if (ctx && ctx.close) ctx.close();
+            resolve(peak);
+          }
+        }, 100);
+      }).catch(function () { resolve(-1); });
+    });
   }
 
   // The assistant pill is positioned by the page with an inline top, so moving the
@@ -538,7 +615,13 @@
     return execute(reply.action, reply.params || {});
   }
 
-  function start() {
+  async function start() {
+    if (!listening) {
+      show(t().listening, '', '');
+      var level = await micLevel();
+      if (level === -1) { show('', '', t().blocked); return; }
+      if (level < 4) { show('', '', t().quietMic); }
+    }
     var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
       show('', '', t().noSpeech);
