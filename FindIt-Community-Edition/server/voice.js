@@ -216,11 +216,11 @@ function parseJson(text) {
 // The plainest sentences are answered here, without a model round trip. Only exact
 // matches from this short list take the shortcut; anything else goes to the model.
 const FAST = [
-  { action: 'describe_page', words: ['merhaba', 'selam', 'hello', 'hi', 'hey', 'مرحبا', 'السلام عليكم', 'what can you do', 'yardim', 'help'] },
-  { action: 'open_lost', words: ['lost items', 'lost', 'kayip esya', 'kayiplar', 'المفقودات', 'المفقود'] },
-  { action: 'open_found', words: ['found items', 'found', 'bulunan esya', 'bulunanlar', 'الموجودات'] },
-  { action: 'open_my_ads', words: ['my ads', 'ilanlarim', 'إعلاناتي', 'اعلاناتي'] },
-  { action: 'open_home', words: ['home', 'ana sayfa', 'الرئيسية', 'الصفحة الرئيسية'] }
+  { action: 'describe_page', words: ['merhaba', 'selam', 'hello', 'hi', 'hey', 'مرحبا', 'السلام عليكم', 'what can you do', 'yardim', 'help', 'naber', 'merhaba nasilsin'] },
+  { action: 'open_lost', words: ['lost items', 'lost', 'kayip esya', 'kayip esyalar', 'kayip esyalari ac', 'kayiplar', 'kayiplari ac', 'kayip esyalari goster', 'المفقودات', 'المفقود', 'افتح المفقودات', 'اعرض المفقودات'] },
+  { action: 'open_found', words: ['found items', 'found', 'bulunan esya', 'bulunanlar', 'bulunan esyalari ac', 'الموجودات', 'افتح الموجودات'] },
+  { action: 'open_my_ads', words: ['my ads', 'show my ads', 'open my ads', 'ilanlarim', 'ilanlarimi ac', 'ilanlarimi goster', 'إعلاناتي', 'اعلاناتي', 'افتح اعلاناتي'] },
+  { action: 'open_home', words: ['home', 'go home', 'home page', 'ana sayfa', 'ana sayfaya git', 'الرئيسية', 'الصفحة الرئيسية'] }
 ];
 
 function foldText(text) {
@@ -236,7 +236,7 @@ function foldText(text) {
 
 function fastCommand(text) {
   const said = foldText(text);
-  if (!said || said.split(' ').length > 4) return null;
+  if (!said || said.split(' ').length > 5) return null;
   for (let i = 0; i < FAST.length; i++) {
     const words = FAST[i].words.map(foldText);
     if (words.indexOf(said) >= 0) return { action: FAST[i].action, params: {} };
@@ -270,13 +270,13 @@ const prompt =
  'He is speaking ' + lang + ' now.\n' +
  'Sentence: ' + JSON.stringify(text);
    const bodies = [
-    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 200, responseMimeType: 'application/json', temperature: 0 } })
+    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0 } })
   ];
   for (let i = 0; i < models.length; i++) {
     if (i > 0) await new Promise(function (r) { setTimeout(r, 300); });
     for (let v = 0; v < bodies.length; v++) {
       const controller = new AbortController();
-      const timer = setTimeout(function () { controller.abort(); }, 7000);
+      const timer = setTimeout(function () { controller.abort(); }, 9000);
       try {
         const response = await fetch(
           'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
