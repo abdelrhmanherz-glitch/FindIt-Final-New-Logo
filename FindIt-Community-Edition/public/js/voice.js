@@ -118,12 +118,14 @@
   function buildUi() {
     var style = document.createElement('style');
     style.textContent = [
-      '.voice-btn{position:fixed;left:24px;bottom:24px;z-index:60;display:flex;align-items:center;gap:8px;',
-      'padding:12px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.22);cursor:pointer;',
+      '.voice-btn{position:fixed;left:24px;bottom:24px;z-index:60;display:flex;align-items:center;justify-content:center;',
+      'width:54px;height:54px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.22);cursor:pointer;',
       'background:linear-gradient(140deg,#1d4ed8,#0ea5e9);color:#fff;font-weight:600;font-size:14px;',
       'box-shadow:0 12px 30px rgba(8,20,50,.35)}',
       '.voice-btn:hover{transform:translateY(-1px)}',
-      '.voice-btn.live{background:linear-gradient(140deg,#dc2626,#f97316)}',
+      '.voice-btn.live{background:linear-gradient(140deg,#dc2626,#f97316);animation:voice-pulse 1.2s ease-in-out infinite}',
+      '.voice-btn .voice-icon{font-size:23px;line-height:1}',
+      '@keyframes voice-pulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{box-shadow:0 0 0 12px rgba(220,38,38,0)}}',
       '.voice-panel{position:fixed;left:24px;bottom:92px;z-index:61;width:min(360px,calc(100vw - 32px));',
       'padding:16px 18px;border-radius:16px;background:rgba(12,22,40,.96);color:#eaf1ff;',
       'border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 40px rgba(4,10,24,.45);font-size:14px;line-height:1.45}',
@@ -137,7 +139,7 @@
       '.voice-panel .langs button.on{background:#2563eb;border-color:#2563eb;color:#fff}',
       '.voice-panel .close{position:absolute;top:8px;right:10px;background:none;border:0;color:#cfe0ff;',
       'font-size:18px;cursor:pointer;line-height:1}',
-      '@media(max-width:640px){.voice-btn{left:12px;bottom:76px;padding:11px 16px}.voice-panel{left:12px;bottom:138px}}'
+      '@media(max-width:640px){.voice-btn{left:12px;bottom:76px;width:50px;height:50px}.voice-btn .voice-icon{font-size:21px}.voice-panel{left:12px;bottom:138px}}'
     ].join('');
     document.head.appendChild(style);
 
@@ -146,7 +148,7 @@
     micBtn.className = 'voice-btn';
     micBtn.type = 'button';
     micBtn.setAttribute('aria-label', 'Voice assistant');
-    micBtn.innerHTML = '<span aria-hidden="true">&#127908;</span><span class="voice-label"></span>';
+    micBtn.innerHTML = '<span class="voice-icon" aria-hidden="true">&#127908;</span>';
     document.body.appendChild(micBtn);
 
     panel = document.createElement('div');
@@ -198,7 +200,7 @@
     Array.prototype.slice.call(panel.querySelectorAll('.langs button')).forEach(function (b) {
       b.className = b.getAttribute('data-lang') === LANG ? 'on' : '';
     });
-    micBtn.querySelector('.voice-label').textContent = t().mic;
+    micBtn.title = t().mic;
     micBtn.setAttribute('aria-label', t().title);
     panel.querySelector('.voice-title').textContent = t().title;
     panel.querySelector('.hint').textContent = t().hint;
