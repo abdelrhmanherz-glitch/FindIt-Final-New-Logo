@@ -34,6 +34,7 @@
       category: function (c, n) { return 'I filtered by ' + c + '. ' + n + ' ads.'; },
       result: function (n, title, place) { return 'Result ' + n + ' is ' + title + ', ' + place + '.'; },
       formReady: function (title) { return 'I filled the form with ' + title + '. Check it and tap Publish when it looks right.'; },
+      colourLabel: 'Colour',
       formSignIn: 'Sign in first and I will fill the form for you.',
       noResult: function (n) { return 'There is no result ' + n + ' in this list.'; }
     },
@@ -61,6 +62,7 @@
       category: function (c, n) { return c + ' kategorisine göre filtreledim. ' + n + ' ilan.'; },
       result: function (n, title, place) { return n + '. sonuç: ' + title + ', ' + place + '.'; },
       formReady: function (title) { return title + ' için formu doldurdum. Kontrol et ve doğruysa Yayınla düğmesine bas.'; },
+      colourLabel: 'Renk',
       formSignIn: 'Önce giriş yap, formu senin için doldurayım.',
       noResult: function (n) { return 'Bu listede ' + n + '. sonuç yok.'; }
     },
@@ -88,6 +90,7 @@
       category: function (c, n) { return 'رشحت حسب ' + c + '. ' + n + ' إعلان.'; },
       result: function (n, title, place) { return 'النتيجة ' + n + ' هي ' + title + '، ' + place + '.'; },
       formReady: function (title) { return 'ملأت الاستمارة بـ ' + title + '. راجعها واضغط نشر عندما تكون صحيحة.'; },
+      colourLabel: 'اللون',
       formSignIn: 'سجّل الدخول أولاً وسأملأ الاستمارة لك.',
       noResult: function (n) { return 'لا توجد نتيجة رقم ' + n + ' في هذه القائمة.'; }
     }
@@ -122,12 +125,12 @@
     var style = document.createElement('style');
     style.textContent = [
       '.voice-btn{position:fixed;left:24px;bottom:24px;z-index:60;display:flex;align-items:center;justify-content:center;',
-      'width:54px;height:54px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.22);cursor:pointer;',
+      'width:64px;height:64px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.22);cursor:pointer;',
       'background:linear-gradient(140deg,#1d4ed8,#0ea5e9);color:#fff;font-weight:600;font-size:14px;',
       'box-shadow:0 12px 30px rgba(8,20,50,.35)}',
       '.voice-btn:hover{transform:translateY(-1px)}',
       '.voice-btn.live{background:linear-gradient(140deg,#dc2626,#f97316);animation:voice-pulse 1.2s ease-in-out infinite}',
-      '.voice-btn .voice-icon{font-size:23px;line-height:1}',
+      '.voice-btn .voice-icon{font-size:27px;line-height:1}',
       '@keyframes voice-pulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{box-shadow:0 0 0 12px rgba(220,38,38,0)}}',
       '.voice-panel{position:fixed;left:24px;bottom:92px;z-index:61;width:min(360px,calc(100vw - 32px));',
       'padding:16px 18px;border-radius:16px;background:rgba(12,22,40,.96);color:#eaf1ff;',
@@ -142,7 +145,7 @@
       '.voice-panel .langs button.on{background:#2563eb;border-color:#2563eb;color:#fff}',
       '.voice-panel .close{position:absolute;top:8px;right:10px;background:none;border:0;color:#cfe0ff;',
       'font-size:18px;cursor:pointer;line-height:1}',
-      '@media(max-width:640px){.voice-btn{left:12px;bottom:76px;width:50px;height:50px}.voice-btn .voice-icon{font-size:21px}.voice-panel{left:12px;bottom:138px}}'
+      '@media(max-width:640px){.voice-btn{left:12px;bottom:78px;width:58px;height:58px}.voice-btn .voice-icon{font-size:25px}.voice-panel{left:12px;bottom:146px}}'
     ].join('');
     document.head.appendChild(style);
 
@@ -368,7 +371,7 @@
       if (descriptionInput) {
         var parts = [];
         if (params.description) parts.push(params.description);
-        if (params.colour) parts.push('Colour: ' + params.colour + '.');
+        if (params.colour) parts.push(t().colourLabel + ': ' + params.colour + '.');
         setInput('#reportForm textarea[name=description]', parts.join(' '));
       }
       form.scrollIntoView({ behavior: 'smooth', block: 'center' });
