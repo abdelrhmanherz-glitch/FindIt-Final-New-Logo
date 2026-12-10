@@ -35,6 +35,9 @@
       actionsList: 'Search, change the filter, open an item, post an item, or go home.',
       actionsHome: 'Open the item list, post an item, read the stats, or leave feedback.',
       describe: function (pageName, count, filterName, sortName, actions) { return 'You are on the ' + pageName + '. ' + count + ' items are showing, ' + filterName + ', ' + sortName + '. You can: ' + actions; },
+      status: function (pageName, count, filterName, sortName) { return 'You are on the ' + pageName + '. ' + count + ' items, ' + filterName + ', ' + sortName + '.'; },
+      formReadBack: function (title, place, category, type, description) { var parts = ['Title: ' + title]; if (place) parts.push('place: ' + place); if (category) parts.push('category: ' + category); if (type) parts.push('type: ' + type); if (description) parts.push('description: ' + description); return 'I filled the form. ' + parts.join(', ') + '. Check it and tap Publish when it looks right.'; },
+      close: 'Close',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
@@ -82,6 +85,9 @@
       actionsList: 'Arama yapabilir, filtreyi değiştirebilir, bir ilanı açabilir, ilan verebilir veya ana sayfaya gidebilirsin.',
       actionsHome: 'İlan listesini açabilir, ilan verebilir, istatistikleri okuyabilir veya geri bildirim bırakabilirsin.',
       describe: function (pageName, count, filterName, sortName, actions) { return pageName + '. ' + count + ' ilan görünüyor, ' + filterName + ', ' + sortName + '. ' + actions; },
+      status: function (pageName, count, filterName, sortName) { return pageName + '. ' + count + ' ilan, ' + filterName + ', ' + sortName + '.'; },
+      formReadBack: function (title, place, category, type, description) { var parts = ['Başlık: ' + title]; if (place) parts.push('yer: ' + place); if (category) parts.push('kategori: ' + category); if (type) parts.push('tür: ' + type); if (description) parts.push('açıklama: ' + description); return 'Formu doldurdum. ' + parts.join(', ') + '. Kontrol et ve doğruysa Yayınla düğmesine bas.'; },
+      close: 'Kapat',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
@@ -129,6 +135,9 @@
       actionsList: 'أن تبحث، أو تغيّر الفلتر، أو تفتح إعلاناً، أو تنشر إعلاناً، أو تعود للرئيسية.',
       actionsHome: 'أن تفتح قائمة الإعلانات، أو تنشر إعلاناً، أو تقرأ الإحصائيات، أو تترك ملاحظة.',
       describe: function (pageName, count, filterName, sortName, actions) { return 'أنت في ' + pageName + '. ' + count + ' إعلاناً معروض، ' + filterName + '، ' + sortName + '. يمكنك ' + actions; },
+      status: function (pageName, count, filterName, sortName) { return 'أنت في ' + pageName + '. ' + count + ' إعلاناً، ' + filterName + '، ' + sortName + '.'; },
+      formReadBack: function (title, place, category, type, description) { var parts = ['العنوان: ' + title]; if (place) parts.push('المكان: ' + place); if (category) parts.push('الفئة: ' + category); if (type) parts.push('النوع: ' + type); if (description) parts.push('الوصف: ' + description); return 'ملأت الاستمارة. ' + parts.join('، ') + '. راجعها واضغط نشر.'; },
+      close: 'إغلاق',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
@@ -209,6 +218,7 @@
       '.voice-panel .ask button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#eaf1ff;',
       'border-radius:10px;padding:7px 12px;font-size:13px;cursor:pointer}',
       '.voice-panel .ask button:focus{outline:2px solid #60a5fa;outline-offset:1px}',
+      '.voice-btn:focus-visible,.voice-panel button:focus-visible,.voice-panel input:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
       '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
@@ -298,6 +308,8 @@
     micBtn.setAttribute('aria-label', t().title);
     panel.querySelector('.voice-title').textContent = t().title;
     panel.querySelector('.hint').textContent = t().hint;
+    var closeBtn = panel.querySelector('.close');
+    if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
     if (askInput) {
       askInput.placeholder = t().ask;
       askInput.setAttribute('aria-label', t().ask);
@@ -306,6 +318,20 @@
       askSend.textContent = t().send;
       askSend.setAttribute('aria-label', t().send);
     }
+  }
+
+  function statusLine() {
+    var page = localStorage.getItem('fi-page') || 'home';
+    var names = t().pageNames || {};
+    var pageName = names[page] || page;
+    var count = document.querySelectorAll('#results .item-card').length;
+    var tf = document.querySelector('#typeFilter');
+    var cf = document.querySelector('#categoryFilter');
+    var sf = document.querySelector('#sortFilter');
+    var filterName = t().filterWords[(tf && tf.value) || 'all'] || t().filterWords.all;
+    if (cf && cf.value && cf.value !== 'all') filterName = filterName + ', ' + cf.value;
+    var sortName = t().sortWords[(sf && sf.value) || 'newest'] || '';
+    return t().status(pageName, count, filterName, sortName);
   }
 
   function describePage() {
@@ -397,16 +423,30 @@
     parkDock();
   }
 
+  var speechQueue = [];
+  var speaking = false;
+
+  // Replies queue instead of cancelling each other, so a second answer never cuts the
+  // first one off mid-sentence for someone who cannot read the panel.
   function speak(text) {
     if (!text) return;
+    speechQueue.push(text);
+    if (!speaking) nextSpeech();
+  }
+
+  function nextSpeech() {
+    var text = speechQueue.shift();
+    if (!text) { speaking = false; return; }
+    speaking = true;
     try {
-      window.speechSynthesis.cancel();
       var utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = LANG_TAGS[LANG];
       utterance.rate = 1;
+      utterance.onend = function () { speaking = false; setTimeout(nextSpeech, 120); };
+      utterance.onerror = function () { speaking = false; setTimeout(nextSpeech, 120); };
       window.speechSynthesis.speak(utterance);
     } catch (e) {
-      // speaking is a nicety; the panel already shows the answer
+      speaking = false;
     }
   }
 
@@ -466,8 +506,7 @@
       await wait(500);
       setSelect('#typeFilter', action === 'open_lost' ? 'lost' : 'found');
       await wait(500);
-      var kind = action === 'open_lost' ? 'lost' : 'found';
-      return answer(t().list(WORDS[LANG][kind], countCards()));
+      return answer(statusLine());
     }
 
     if (action === 'open_my_ads') {
@@ -490,7 +529,7 @@
       await wait(500);
       setInput('#search', params.q || '');
       await wait(1500);
-      return answer(t().search(params.q || '', countCards()));
+      return answer(t().search(params.q || '', countCards()) + ' ' + statusLine());
     }
 
     if (action === 'filter_category') {
@@ -554,7 +593,7 @@
       }
       form.scrollIntoView({ behavior: 'smooth', block: 'center' });
       await wait(400);
-      return answer(t().formReady(params.title || ''));
+      return answer(t().formReadBack(params.title || '', params.place || '', params.category || '', params.type || '', params.description || ''));
     }
 
     if (action === 'open_explore') {
@@ -563,7 +602,7 @@
       setSelect('#typeFilter', 'all');
       setSelect('#categoryFilter', 'all');
       await wait(400);
-      return answer(t().explore(countCards()));
+      return answer(statusLine());
     }
 
     if (action === 'filter_type') {
@@ -571,8 +610,7 @@
       await wait(500);
       setSelect('#typeFilter', params.type || 'all');
       await wait(500);
-      var kind = params.type === 'lost' ? WORDS[LANG].lost : params.type === 'found' ? WORDS[LANG].found : (LANG === 'tr' ? 'hepsi' : LANG === 'ar' ? 'الكل' : 'all items');
-      return answer(t().filterType(kind, countCards()));
+      return answer(statusLine());
     }
 
     if (action === 'describe_page') {
@@ -732,6 +770,7 @@
 
   function stop() {
     clearTimeout(watchdog);
+    speechQueue.length = 0;
     if (recognition) {
       try { recognition.stop(); } catch (e) { /* already stopped */ }
     }
