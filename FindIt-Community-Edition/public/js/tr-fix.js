@@ -97,7 +97,6 @@
     ['Action failed', 'İşlem başarısız', 'İşlem başarısız'],
     ['Login type', 'Giriş türü', 'Giris turu'],
     ['Student', 'Öğrenci', 'Ogrenci'],
-    ['Guest', 'Misafir'],
     ['Student number', 'Öğrenci numarası', 'Ogrenci numarasi'],
     ['Phone number', 'Telefon numarası', 'Telefon numarasi'],
     ['Forgot password?', 'Şifremi unuttum', 'Sifremi unuttum'],
