@@ -7,7 +7,7 @@
   var TX = {
     en: {
       title: 'Student card',
-      note: 'We read your card once to check your name and student number. The photo is never stored.',
+      note: 'We read your card once with Google Gemini, an AI service, to check your name and student number. The card photo is not kept on our server. Only the small portrait becomes your profile photo.',
       take: 'Take photo',
       pick: 'Choose from gallery',
       opening: 'Opening the camera...',
@@ -22,7 +22,7 @@
     },
     tr: {
       title: 'Ogrenci karti',
-      note: 'Adinizi ve ogrenci numaranizi kontrol etmek icin kartinizi bir kez okuyoruz. Fotograf hicbir zaman saklanmaz.',
+      note: 'Adinizi ve ogrenci numaranizi kontrol etmek icin kartinizi Google Gemini (bir yapay zeka hizmeti) ile bir kez okuyoruz. Kartin fotografi sunucumuzda saklanmaz. Sadece kucuk portre profil fotografiniz olur.',
       take: 'Fotograf cek',
       pick: 'Galeriden sec',
       opening: 'Kamera aciliyor...',
