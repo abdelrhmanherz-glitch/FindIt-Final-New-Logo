@@ -62,13 +62,13 @@ function samePlace(a,b){
   const x=normalPlace(a.location),y=normalPlace(b.location);
   return Boolean(x)&&x===y;
 }
-// Same name means the shorter name sits fully inside the longer one, so
-// "Wireless headphones" still matches "Black wireless headphones".
+// The two names must be the same set of words: "Wireless headphones" and
+// "Black wireless headphones" both reduce to the same name, while "Umbrella"
+// and "Blue umbrella case" stay different items.
 function sameName(a,b){
   const x=nameWords(a),y=nameWords(b);
-  if(!x.size||!y.size)return false;
-  const small=x.size<=y.size?x:y,big=x.size<=y.size?y:x;
-  for(const word of small)if(!big.has(word))return false;
+  if(!x.size||x.size!==y.size)return false;
+  for(const word of x)if(!y.has(word))return false;
   return true;
 }
 function words(text){
