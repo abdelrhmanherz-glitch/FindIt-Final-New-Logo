@@ -15,7 +15,8 @@ const ACTIONS = {
   filter_category: { params: ['category'] },
   open_result: { params: ['n'] },
   next_page: { params: [] },
-  stop_listening: { params: [] }
+  stop_listening: { params: [] },
+  post_item: { params: ['title'] }
 };
 
 const CATEGORIES = ['Electronics', 'Accessories', 'Keys', 'Bags', 'Documents', 'Other'];
@@ -32,7 +33,8 @@ const HELP = [
   'filter_category = filter the list by category, params {category} one of ' + CATEGORIES.join(', '),
   'open_result = open the Nth result in the list, params {n} starting at 1',
   'next_page = show more results further down the list',
-  'stop_listening = stop listening'
+  'stop_listening = stop listening',
+  'post_item = he is telling you about an item he lost or found, so fill the post form for him. params {title, colour, place, category, description}. title is the item name only, colour is the colour word if he said one, place is where it was lost or found, category is one of ' + CATEGORIES.join(', ') + ' or leave it out, description is one short sentence in his own words'
 ].join('\n');
 
 const limits = new Map();
@@ -55,6 +57,18 @@ function readParams(action, raw) {
     const match = CATEGORIES.filter(function (c) { return c.toLowerCase() === wanted2; })[0];
     if (!match) return null;
     params.category = match;
+  }
+  if (action === 'post_item') {
+    const title = clean(source.title, 60);
+    if (!title) return null;
+    params.title = title;
+    params.colour = clean(source.colour, 30);
+    params.place = clean(source.place, 60);
+    const wantedCategory = clean(source.category, 30).toLowerCase();
+    params.category = CATEGORIES.filter(function (c) { return c.toLowerCase() === wantedCategory; })[0] || '';
+    params.description = clean(source.description, 200);
+    params.type = /lost/i.test(String(source.type || '')) ? 'lost' : 'found';
+    return params;
   }
   if (wanted.indexOf('n') >= 0) {
     const n = parseInt(source.n, 10);
