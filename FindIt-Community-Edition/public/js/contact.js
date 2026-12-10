@@ -7,7 +7,33 @@ proofTitle:'Prove it is yours',proofHint:'Write a detail only the real owner wou
 const L=new Proxy({},{get:(_,k)=>(isTR()?LT:LE)[k]});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const st=document.createElement('style');
-st.textContent='.item-card{cursor:pointer}.ct-img{width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin-bottom:12px;background:#0003}.ct-row{margin:8px 0}.ct-box{margin-top:14px;padding:14px;border-radius:14px;border:1px solid var(--border,#456)}.ct-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ct-btns a,.ct-btns button{text-decoration:none;padding:9px 14px;border-radius:12px;border:1px solid var(--border,#456);color:inherit;font-weight:700;font-size:13px;background:transparent;cursor:pointer}.ct-err{color:#ff6b6b;font-weight:700;font-size:13px;margin:0 0 12px}.ct-ta{width:100%;box-sizing:border-box;border-radius:10px;padding:8px;border:1px solid var(--border,#456);background:transparent;color:inherit;font:inherit;margin-top:6px}.ct-ok{color:#7bd88f}.ct-bad{color:#ff6b6b}';
+st.textContent='.item-card{cursor:pointer}.ct-img{width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin-bottom:12px;background:#0003}.ct-row{margin:8px 0}.ct-box{margin-top:14px;padding:14px;border-radius:14px;border:1px solid var(--border,#456)}.ct-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.ct-btns a,.ct-btns button{text-decoration:none;padding:9px 14px;border-radius:12px;border:1px solid var(--border,#456);color:inherit;font-weight:700;font-size:13px;background:transparent;cursor:pointer}.ct-err{color:#ff6b6b;font-weight:700;font-size:13px;margin:0 0 12px}.ct-ta{width:100%;box-sizing:border-box;border-radius:10px;padding:8px;border:1px solid var(--border,#456);background:transparent;color:inherit;font:inherit;margin-top:6px}.ct-ok{color:#7bd88f}.ct-bad{color:#ff6b6b}'+
+/* magnifier lens frame around the ad popup */
+'.modal.lens{position:relative;width:min(560px,100%);padding:11px;border:0;border-radius:32px;overflow:visible;'+
+  'background:linear-gradient(150deg,rgba(255,255,255,.9),rgba(255,255,255,.22) 20%,rgba(255,255,255,0) 46%),'+
+    'linear-gradient(140deg,#eef4f7,#a9bcc7 10%,#5f7480 26%,#e4eef3 42%,#6b8090 56%,#a3b7c3 72%,#42545f);'+
+  'box-shadow:0 0 0 1.5px rgba(28,42,52,.85),0 0 0 3px rgba(255,255,255,.12),0 26px 52px rgba(3,16,26,.45),0 6px 14px rgba(3,16,26,.3)}'+
+'.modal.lens:before{content:"";position:absolute;inset:11px;border-radius:24px;pointer-events:none;'+
+  'box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 3px 10px rgba(3,18,28,.24),inset 0 -1px 0 rgba(255,255,255,.3)}'+
+'.modal.lens .lens-card{position:relative;background:var(--panel);border-radius:24px;padding:26px;'+
+  'max-height:calc(90vh - 22px);overflow:auto}'+
+'.modal.lens .lens-handle{position:absolute;right:-90.6px;bottom:-2.1px;width:100px;height:23px;'+
+  'transform:rotate(45deg);transform-origin:0 50%;pointer-events:none}'+
+'.modal.lens .lens-bar{position:absolute;inset:0;border-radius:0 11px 11px 0;'+
+  'background:linear-gradient(180deg,#4b5157,#191d21 42%,#05070a);'+
+  'box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 1px rgba(0,0,0,.65),0 6px 12px rgba(3,16,26,.35)}'+
+'.modal.lens .lens-collar{position:absolute;left:0;top:-4px;width:13px;height:31px;border-radius:4px;'+
+  'background:linear-gradient(180deg,#3a4147,#14181c 55%,#05070a);'+
+  'box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.18),0 0 0 1px rgba(0,0,0,.7),0 4px 10px rgba(3,16,26,.4)}'+
+'@media(max-width:700px){'+
+  '.modal.lens{width:100%;padding:9px;border-radius:26px}'+
+  '.modal.lens:before{inset:9px;border-radius:19px}'+
+  '.modal.lens .lens-card{padding:18px;border-radius:19px;max-height:calc(90vh - 18px)}'+
+  '.modal.lens .lens-handle{right:-46.4px;width:54px;height:17px;bottom:-.9px}'+
+  '.modal.lens .lens-bar{border-radius:0 8px 8px 0}'+
+  '.modal.lens .lens-collar{left:0;width:11px;height:25px;top:-4px}'+
+  '#ctOverlay{padding:18px 40px 26px 14px}'+
+'}';
 document.head.appendChild(st);
 function addFields(){
   const f=document.getElementById('reportForm');
@@ -131,7 +157,7 @@ function open(it){
   window.__fiItem=it;
   const rp='<div class="ct-box" id="rpBox"><button type="button" id="rpOpen" class="rp-open">⚑ '+L.rpBtn+'</button></div>';
   const root=document.getElementById('modalRoot');
-  root.innerHTML='<div class="overlay" id="ctOverlay"><div class="modal fade"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(fdate(it.date))+'</div>'+c+rp+'</div></div>';
+  root.innerHTML='<div class="overlay" id="ctOverlay"><div class="modal lens fade"><div class="lens-card"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(fdate(it.date))+'</div>'+c+rp+'</div><span class="lens-handle" aria-hidden="true"><i class="lens-collar"></i><i class="lens-bar"></i></span></div></div>';
   root.querySelector('#ctOverlay').addEventListener('click',e=>{if(e.target.id==='ctOverlay')root.innerHTML=''});
   if(it.type==='found')loadProofs();
 }
