@@ -22,6 +22,28 @@ const ACTIONS = {
 
 const CATEGORIES = ['Electronics', 'Accessories', 'Keys', 'Bags', 'Documents', 'Other'];
 
+// People name the categories in their own language, so map what they say onto the
+// six categories the site stores.
+const CATEGORY_WORDS = {
+  Electronics: ['electronics', 'electronic', 'elektronik', 'الالكترونيات', 'إلكترونيات', 'الكترونيات', 'اجهزة', 'أجهزة'],
+  Accessories: ['accessories', 'aksesuar', 'aksesuarlar', 'اكسسوارات', 'إكسسوارات'],
+  Keys: ['keys', 'key', 'anahtar', 'anahtarlar', 'مفاتيح', 'مفتاح'],
+  Bags: ['bags', 'bag', 'canta', 'çantalar', 'شنط', 'حقيبة', 'حقائب'],
+  Documents: ['documents', 'document', 'belge', 'belgeler', 'مستندات', 'وثائق', 'اوراق', 'أوراق'],
+  Other: ['other', 'diger', 'diğer', 'اخرى', 'أخرى']
+};
+
+function matchCategory(value) {
+  const wanted = clean(value, 40).toLowerCase();
+  if (!wanted) return '';
+  const exact = CATEGORIES.filter(function (c) { return c.toLowerCase() === wanted; })[0];
+  if (exact) return exact;
+  const found = Object.keys(CATEGORY_WORDS).filter(function (name) {
+    return CATEGORY_WORDS[name].some(function (word) { return wanted.indexOf(word) >= 0 || word.indexOf(wanted) >= 0; });
+  })[0];
+  return found || '';
+}
+
 // The prompt teaches the model what each command means with everyday sentences in
 // the three languages people actually speak here, so it reads intent rather than
 // matching single words.
@@ -98,8 +120,7 @@ function readParams(action, raw) {
     params.title = title;
     params.colour = clean(source.colour, 30);
     params.place = clean(source.place, 60);
-    const wantedCategory = clean(source.category, 30).toLowerCase();
-    params.category = CATEGORIES.filter(function (c) { return c.toLowerCase() === wantedCategory; })[0] || '';
+    params.category = matchCategory(source.category);
     params.description = clean(source.description, 200);
     params.type = /lost|kayıp|ضاع|مفقود/i.test(String(source.type || '')) ? 'lost' : 'found';
     return params;
@@ -119,8 +140,7 @@ function readParams(action, raw) {
     params.q = q;
   }
   if (wanted.indexOf('category') >= 0) {
-    const wantedCategory = clean(source.category, 30).toLowerCase();
-    const match = CATEGORIES.filter(function (c) { return c.toLowerCase() === wantedCategory; })[0];
+    const match = matchCategory(source.category);
     if (!match) return null;
     params.category = match;
   }
