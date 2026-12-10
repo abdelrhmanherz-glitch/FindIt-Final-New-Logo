@@ -36,19 +36,12 @@
 </style>
 </head>
 <body>
-<script>
-  // Follow the site theme: the main site stores it in fi-theme and puts "light" on the body.
-  (function () {
-    try {
-      if ((localStorage.getItem('fi-theme') || 'dark') === 'light') document.body.classList.add('light');
-    } catch (e) {}
-  })();
-</script>
+<script src="/js/theme-boot.js"></script>
 <div class="wrap">
   <div class="top">
     <a class="brand" href="/"><img src="/assets/logo.svg" alt="">FindIt</a>
     <div style="display:flex;gap:8px">
-      <button class="pill" id="themeBtn" type="button" aria-label="Switch theme">&#9790;</button>
+      <button class="pill" id="themeBtn" data-theme-auto type="button" aria-label="Switch theme">&#9790;</button>
       <button class="pill" id="langBtn" type="button">EN / TR</button>
       <a class="pill" href="/">Back to FindIt &#8599;</a>
     </div>
@@ -83,26 +76,7 @@
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
   </form>
 </div>
-<script>
-  (function () {
-    var btn = document.getElementById('themeBtn');
-    function paint() {
-      btn.textContent = document.body.classList.contains('light') ? '\u2600' : '\u263e';
-    }
-    btn.addEventListener('click', function () {
-      var light = !document.body.classList.contains('light');
-      document.body.classList.toggle('light', light);
-      try { localStorage.setItem('fi-theme', light ? 'light' : 'dark'); } catch (e) {}
-      paint();
-    });
-    window.addEventListener('storage', function (e) {
-      if (e.key !== 'fi-theme') return;
-      document.body.classList.toggle('light', (e.newValue || 'dark') === 'light');
-      paint();
-    });
-    paint();
-  })();
-</script>
+
 <script src="/js/suggestions.js"></script>
 </body>
 </html>
