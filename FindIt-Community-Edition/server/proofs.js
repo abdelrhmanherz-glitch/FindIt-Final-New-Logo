@@ -52,8 +52,10 @@ module.exports = async function (route, req, res, db, h) {
       if (mine.some(p => p.status === 'disputed')) { json(res, 400, { error: 'Your earlier claim on this item was disputed by an admin', error_tr: 'Bu ilandaki önceki sahiplenmeniz yönetici tarafından itiraz edildi.' }); return true; }
       if (mine.some(p => p.status === 'pending' || p.status === 'accepted')) { json(res, 400, { error: 'You already sent a proof' }); return true; }
       if (mine.filter(p => p.status === 'wrong').length >= 3) { json(res, 400, { error: 'Too many wrong proofs' }); return true; }
-      db.proofs.push({ id: crypto.randomUUID(), itemId: item.id, userId: user.id, userName: user.name, text, status: 'pending', date: new Date().toISOString() });
+      const proof = { id: crypto.randomUUID(), itemId: item.id, userId: user.id, userName: user.name, text, status: 'pending', date: new Date().toISOString() };
+      db.proofs.push(proof);
       save(db);
+      require('./alerts').proofSubmitted(db, save, crypto, activity, item, proof).catch(e => console.error('alerts', e && e.message));
       json(res, 201, { ok: true });
       return true;
     }
@@ -80,6 +82,7 @@ module.exports = async function (route, req, res, db, h) {
     }
     if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
     save(db);
+    require('./alerts').proofDecided(db, save, crypto, activity, item, p, d[2] === 'accept').catch(e => console.error('alerts', e && e.message));
     json(res, 200, { ok: true });
     return true;
   }
