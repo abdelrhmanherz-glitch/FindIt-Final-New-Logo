@@ -28,6 +28,13 @@
       ask: 'Type or speak',
       send: 'Send',
       quietMic: 'Your microphone is very quiet. Move closer, check the input level, or type the command below.',
+      quietMic: 'Your microphone is very quiet. Move closer, check the input level, or type the command below.',
+      pageNames: { home: 'home page', explore: 'explore page', report: 'post page', my: 'my reports page', insights: 'stats page', dashboard: 'dashboard', ai: 'AI studio', feedback: 'feedback page', support: 'support page' },
+      filterWords: { all: 'all items', lost: 'lost only', found: 'found only' },
+      sortWords: { newest: 'newest first', oldest: 'oldest first' },
+      actionsList: 'search, change the filter, open an item, post an item, or go home',
+      actionsHome: 'open the item list, post an item, read the stats, or leave feedback',
+      describe: function (pageName, count, filterName, sortName, actions) { return 'You are on the ' + pageName + '. ' + count + ' items are showing, ' + filterName + ', ' + sortName + '. You can ' + actions + '.'; },
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
@@ -68,6 +75,13 @@
       ask: 'Yaz veya konuş',
       send: 'Gönder',
       quietMic: 'Mikrofon çok sessiz. Biraz yaklaş, giriş seviyesini kontrol et ya da aşağıya komutu yaz.',
+      quietMic: 'Mikrofon çok sessiz. Biraz yaklaş, giriş seviyesini kontrol et ya da aşağıya komutu yaz.',
+      pageNames: { home: 'ana sayfa', explore: 'keşfet sayfası', report: 'ilan verme sayfası', my: 'ilanlarım sayfası', insights: 'istatistikler sayfası', dashboard: 'panel', ai: 'yapay zekâ stüdyosu', feedback: 'geri bildirim sayfası', support: 'destek sayfası' },
+      filterWords: { all: 'tüm ilanlar', lost: 'sadece kayıp', found: 'sadece bulunan' },
+      sortWords: { newest: 'en yeni önce', oldest: 'en eski önce' },
+      actionsList: 'arama yapabilir, filtreyi değiştirebilir, bir ilanı açabilir, ilan verebilir veya ana sayfaya gidebilirsin',
+      actionsHome: 'ilan listesini açabilir, ilan verebilir, istatistikleri okuyabilir veya geri bildirim bırakabilirsin',
+      describe: function (pageName, count, filterName, sortName, actions) { return pageName + ' sayfasındasın. ' + count + ' ilan görünüyor, ' + filterName + ', ' + sortName + '. ' + actions + '.'; },
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
@@ -108,6 +122,13 @@
       ask: 'اكتب أو تكلم',
       send: 'إرسال',
       quietMic: 'الميكروفون خافت جداً. اقترب أكثر أو اكتب الأمر في الأسفل.',
+      quietMic: 'الميكروفون خافت جداً. اقترب أكثر أو اكتب الأمر في الأسفل.',
+      pageNames: { home: 'الصفحة الرئيسية', explore: 'صفحة الاستكشاف', report: 'صفحة النشر', my: 'صفحة إعلاناتي', insights: 'صفحة الإحصائيات', dashboard: 'لوحة التحكم', ai: 'استوديو الذكاء', feedback: 'صفحة الملاحظات', support: 'صفحة الدعم' },
+      filterWords: { all: 'كل الإعلانات', lost: 'المفقود فقط', found: 'الموجود فقط' },
+      sortWords: { newest: 'الأحدث أولاً', oldest: 'الأقدم أولاً' },
+      actionsList: 'أن تبحث، أو تغيّر الفلتر، أو تفتح إعلاناً، أو تنشر إعلاناً، أو تعود للرئيسية',
+      actionsHome: 'أن تفتح قائمة الإعلانات، أو تنشر إعلاناً، أو تقرأ الإحصائيات، أو تترك ملاحظة',
+      describe: function (pageName, count, filterName, sortName, actions) { return 'أنت في ' + pageName + '. ' + count + ' إعلاناً معروض، ' + filterName + '، ' + sortName + '. يمكنك ' + actions + '.'; },
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
@@ -285,6 +306,21 @@
       askSend.textContent = t().send;
       askSend.setAttribute('aria-label', t().send);
     }
+  }
+
+  function describePage() {
+    var page = localStorage.getItem('fi-page') || 'home';
+    var names = t().pageNames || {};
+    var pageName = names[page] || page;
+    var list = document.querySelectorAll('#results .item-card').length;
+    var tf = document.querySelector('#typeFilter');
+    var cf = document.querySelector('#categoryFilter');
+    var sf = document.querySelector('#sortFilter');
+    var filterName = t().filterWords[(tf && tf.value) || 'all'] || t().filterWords.all;
+    if (cf && cf.value && cf.value !== 'all') filterName = filterName + ', ' + cf.value;
+    var sortName = t().sortWords[(sf && sf.value) || 'newest'] || '';
+    var actions = page === 'home' ? t().actionsHome : t().actionsList;
+    return t().describe(pageName, list, filterName, sortName, actions);
   }
 
   function sendTyped() {
@@ -537,6 +573,10 @@
       await wait(500);
       var kind = params.type === 'lost' ? WORDS[LANG].lost : params.type === 'found' ? WORDS[LANG].found : (LANG === 'tr' ? 'hepsi' : LANG === 'ar' ? 'الكل' : 'all items');
       return answer(t().filterType(kind, countCards()));
+    }
+
+    if (action === 'describe_page') {
+      return answer(describePage());
     }
 
     if (action === 'open_profile') {
