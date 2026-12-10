@@ -287,8 +287,11 @@ async function runCommand(key, text, lang) {
 // the recorded audio here instead. Gemini reads it and we run the same command pipeline.
 async function transcribe(key, base64, mime) {
  // The fast model answers first; the second one only runs if the first fails.
+ // Fastest first: a lite model answers a few seconds of audio quickly, and the
+ // other models only run when one errors out.
  const models = [
- process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+ process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
+ 'gemini-3.1-flash-lite',
  process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
  ];
  const prompt =
@@ -306,7 +309,7 @@ async function transcribe(key, base64, mime) {
  for (let i = 0; i < models.length; i++) {
  for (let v = 0; v < bodies.length; v++) {
  const controller = new AbortController();
- const timer = setTimeout(function () { controller.abort(); }, 8000);
+ const timer = setTimeout(function () { controller.abort(); }, 5000);
  try {
  const response = await fetch(
  'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
