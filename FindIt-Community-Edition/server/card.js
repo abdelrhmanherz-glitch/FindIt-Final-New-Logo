@@ -78,6 +78,12 @@ function box(v) {
 }
 
 const hits = new Map();
+// One card read is one Gemini vision call, so the cap stays. It is counted per
+// client and only when a real read is about to happen, so a wrong or oversized
+// photo never burns a slot, and 40 leaves room for a class that shares one
+// campus IP (the key is the public address the proxy sees).
+const CARD_LIMIT = 40;
+const CARD_WINDOW = 600000;
 
 module.exports = async function (route, req, res, db, h) {
   const { json, body, save, crypto, auth, user } = h;
@@ -85,21 +91,33 @@ module.exports = async function (route, req, res, db, h) {
   if (route === '/api/card/verify' && req.method === 'POST') {
     const key = process.env.GEMINI_API_KEY;
     if (!key) return json(res, 503, { error: 'Card check is not set up yet', error_tr: 'Kart kontrolü henüz kurulmadı' }), true;
-    const ip = auth && auth.clientIp ? auth.clientIp(req) : 'x';
-    const now = Date.now();
-    if (hits.size > 3000) hits.clear();
-    const rec = hits.get(ip) || { c: 0, r: now + 600000 };
-    if (now > rec.r) { rec.c = 0; rec.r = now + 600000; }
-    rec.c++;
-    hits.set(ip, rec);
-    if (rec.c > 12) return json(res, 429, { error: 'Too many card checks. Try again in a few minutes.', error_tr: 'Çok fazla kart denemesi. Birkaç dakika sonra tekrar deneyin.' }), true;
-
     let b;
     try { b = await body(req); } catch (e) { return json(res, 413, { error: 'That photo is too large', error_tr: 'Fotoğraf çok büyük' }), true; }
     const img = String(b.image || '');
     const m = img.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
     if (!m) return json(res, 400, { ok: false, reason: 'no_image', error: 'Send a photo of your card', error_tr: 'Kartının bir fotoğrafını gönder' }), true;
     if (m[2].length > 800000) return json(res, 413, { ok: false, reason: 'too_large', error: 'That photo is too large. Try again closer up.', error_tr: 'Fotoğraf çok büyük. Biraz daha yakından çekin.' }), true;
+
+    // Count one slot per real AI read, per client.
+    const ip = auth && auth.clientIp ? auth.clientIp(req) : 'x';
+    const now = Date.now();
+    if (hits.size > 3000) {
+      for (const [k, v] of hits) if (v.r < now) hits.delete(k);
+      if (hits.size > 3000) hits.clear();
+    }
+    const rec = hits.get(ip) || { c: 0, r: now + CARD_WINDOW };
+    if (now > rec.r) { rec.c = 0; rec.r = now + CARD_WINDOW; }
+    rec.c++;
+    hits.set(ip, rec);
+    if (rec.c > CARD_LIMIT) {
+      const wait = Math.max(1, Math.ceil((rec.r - now) / 60000));
+      return json(res, 429, {
+        ok: false,
+        reason: 'rate',
+        error: 'Too many card checks. Try again in ' + wait + (wait === 1 ? ' minute.' : ' minutes.'),
+        error_tr: 'Cok fazla kart denemesi. ' + wait + ' dakika sonra tekrar deneyin.'
+      }), true;
+    }
 
     let read;
     try {
