@@ -1076,13 +1076,16 @@
     if (input.dataset.fiBound === '1') return;
     input.dataset.fiBound = '1';
     // The assistant's own field runs the voice command pipeline, not the old chat.
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') {
+    // Capture at the window level so the assistant's own chat cannot answer too.
+    if (input.dataset.fiKeys !== '1') {
+      input.dataset.fiKeys = '1';
+      window.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.target !== input) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         sendTyped();
-      }
-    }, true);
+      }, true);
+    }
     var form = input.form || win.querySelector('form');
     if (form) {
       form.addEventListener('submit', function (e) {
