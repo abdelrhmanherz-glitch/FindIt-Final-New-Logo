@@ -190,7 +190,6 @@
   var panel, micBtn, heardEl, replyEl, statusEl, stateEl, retryBtn, askInput, askSend;
   var ttsReady = false;
   var voices = [];
-  var micBusy = false;
   var startFinish = null;
   var recChunks = [];
   var micStream = null;
@@ -337,7 +336,6 @@
     micBtn.setAttribute('aria-label', t().title);
     panel.querySelector('.voice-title').textContent = t().title;
     panel.querySelector('.hint').textContent = t().hint;
-    setStatus();
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
     if (askInput) {
@@ -348,6 +346,7 @@
       askSend.textContent = t().send;
       askSend.setAttribute('aria-label', t().send);
     }
+    setStatus();
   }
 
   // Items on screen right now: the filtered list on the explore page, otherwise
@@ -444,10 +443,344 @@
     return execute(reply.action, reply.params || {});
   }
 
+  function parkDock() {
+    if (panel.hidden) {
+      if (panel.getAttribute('data-fi-voice-bottom') !== null) {
+        panel.style.removeProperty('bottom');
+        panel.removeAttribute('data-fi-voice-bottom');
+      }
+      return;
+    }
+    var dock = document.getElementById('assistantDock');
+    if (!dock) return;
+    var dockRect = dock.getBoundingClientRect();
+    if (!dockRect.height || dock.hidden) return;
+    var clear = Math.round(window.innerHeight - dockRect.top + 10);
+    panel.setAttribute('data-fi-voice-bottom', '1');
+    panel.style.setProperty('bottom', clear + 'px', 'important');
+  }
+
+  function show(status, heard, reply) {
+    panel.hidden = false;
+    if (status !== undefined) statusEl.textContent = status;
+    if (heard !== undefined) heardEl.textContent = heard ? t().heard + ': "' + heard + '"' : '';
+    if (reply !== undefined) replyEl.textContent = reply;
+    if (retryBtn) {
+      retryBtn.hidden = !(lastHeard && !listening);
+      retryBtn.textContent = t().retry;
+    }
+    parkDock();
+  }
+
+  var speechQueue = [];
+  var speaking = false;
+
+  function loadVoices() {
+    try {
+      voices = window.speechSynthesis ? window.speechSynthesis.getVoices() || [] : [];
+    } catch (e) {
+      voices = [];
+    }
+    ttsReady = voices.length > 0;
+    setStatus();
+  }
+
+  function pickVoice() {
+    var want = LANG_TAGS[LANG] || 'en-US';
+    var base = want.slice(0, 2);
+    var exact = null;
+    var loose = null;
+    for (var i = 0; i < voices.length; i++) {
+      var lang = String(voices[i].lang || '').replace('_', '-');
+      if (lang === want && !exact) exact = voices[i];
+      if (lang.slice(0, 2) === base && !loose) loose = voices[i];
+    }
+    return exact || loose || voices[0] || null;
+  }
+
+  function setStatus() {
+    if (!stateEl) return;
+    stateEl.textContent = (listening ? t().recording : t().micReady) + ' · ' + (ttsReady ? t().ttsOn : t().ttsOff);
+  }
+
+  // Replies queue instead of cancelling each other, so a second answer never cuts the
+  // first one off mid-sentence for someone who cannot read the panel.
+  function speak(text) {
+    if (!text) return;
+    speechQueue.push(text);
+    if (!speaking) nextSpeech();
+  }
+
+  function nextSpeech() {
+    var text = speechQueue.shift();
+    if (!text) { speaking = false; return; }
+    speaking = true;
+    try {
+      if (!ttsReady) loadVoices();
+      if (!ttsReady) {
+        show('', undefined, t().noVoice);
+        speaking = false;
+        return;
+      }
+      var utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = LANG_TAGS[LANG];
+      var voice = pickVoice();
+      if (voice) utterance.voice = voice;
+      utterance.rate = 1;
+      utterance.onend = function () { speaking = false; setTimeout(nextSpeech, 120); };
+      utterance.onerror = function () { speaking = false; setTimeout(nextSpeech, 120); };
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      speaking = false;
+    }
+  }
+
+  function answer(text) {
+    replyEl.textContent = text;
+    speak(text);
+    return text;
+  }
+
+  function clickPage(page) {
+    var button = document.querySelector('[data-page="' + page + '"]');
+    if (button) button.click();
+  }
+
+  function setInput(selector, value) {
+    var input = document.querySelector(selector);
+    if (!input) return false;
+    input.focus();
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+
+  function setSelect(selector, value) {
+    var select = document.querySelector(selector);
+    if (!select) return false;
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+
+  function countCards() {
+    return document.querySelectorAll('#results .item-card').length;
+  }
+
+  function cards() {
+    return Array.prototype.slice.call(document.querySelectorAll('#results .item-card'));
+  }
+
+  async function openExplore() {
+    if (!document.querySelector('#results')) {
+      clickPage('explore');
+      await wait(500);
+    }
+  }
+
+  async function execute(action, params) {
+    params = params || {};
+    if (action === 'open_home') {
+      clickPage('home');
+      await wait(400);
+      return answer(t().home);
+    }
+
+    if (action === 'open_lost' || action === 'open_found') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#typeFilter', action === 'open_lost' ? 'lost' : 'found');
+      await wait(500);
+      return answer(statusLine());
+    }
+
+    if (action === 'open_my_ads') {
+      clickPage('my');
+      await wait(500);
+      return answer(t().myAds);
+    }
+
+    if (action === 'open_matching') {
+      await openExplore();
+      var matchButton = document.querySelector('#results [data-match]');
+      if (!matchButton) return answer(t().noMatch);
+      matchButton.click();
+      await wait(800);
+      return answer(t().matching);
+    }
+
+    if (action === 'search_name' || action === 'search_colour' || action === 'search_place') {
+      clickPage('explore');
+      await wait(500);
+      setInput('#search', params.q || '');
+      await wait(1500);
+      return answer(t().search(params.q || '', countCards()) + ' ' + statusLine());
+    }
+
+    if (action === 'filter_category') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#categoryFilter', params.category);
+      await wait(500);
+      var shown = (t().categories && t().categories[params.category]) || params.category;
+      return answer(t().category(shown, countCards()));
+    }
+
+    if (action === 'open_result') {
+      await openExplore();
+      var list = cards();
+      var index = (params.n || 1) - 1;
+      if (!list.length || !list[index]) return answer(t().noResult(params.n || 1));
+      list[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      await wait(500);
+      var titleEl = list[index].querySelector('h3');
+      var placeEl = list[index].querySelector('.item-foot');
+      return answer(t().result(params.n || 1, titleEl ? titleEl.textContent.trim() : '', placeEl ? placeEl.textContent.trim() : ''));
+    }
+
+    if (action === 'next_page') {
+      await openExplore();
+      var total = cards().length;
+      var more = window.scrollY + window.innerHeight + 40 < document.body.scrollHeight;
+      if (more) {
+        window.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: 'smooth' });
+        await wait(600);
+        return answer(t().more + ' ' + total + ' ads in this list.');
+      }
+      return answer(t().all + ' ' + total + ' ads.');
+    }
+
+    if (action === 'post_item') {
+      clickPage('report');
+      await wait(600);
+      var form = document.querySelector('#reportForm');
+      if (!form) return answer(t().formSignIn);
+      var titleInput = form.querySelector('input[name=title]');
+      var placeInput = form.querySelector('input[name=location]');
+      var descriptionInput = form.querySelector('textarea[name=description]');
+      var categorySelect = form.querySelector('select[name=category]');
+      var typeSelect = form.querySelector('select[name=type]');
+      if (typeSelect && params.type) {
+        typeSelect.value = params.type;
+        typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (categorySelect && params.category) {
+        categorySelect.value = params.category;
+        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (titleInput) setInput('#reportForm input[name=title]', params.title || '');
+      if (placeInput && params.place) setInput('#reportForm input[name=location]', params.place);
+      if (descriptionInput) {
+        var parts = [];
+        if (params.description) parts.push(params.description);
+        if (params.colour) parts.push(t().colourLabel + ': ' + params.colour + '.');
+        setInput('#reportForm textarea[name=description]', parts.join(' '));
+      }
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      await wait(400);
+      return answer(t().formReadBack(params.title || '', params.place || '', params.category || '', params.type || '', params.description || ''));
+    }
+
+    if (action === 'open_explore') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#typeFilter', 'all');
+      setSelect('#categoryFilter', 'all');
+      await wait(400);
+      return answer(statusLine());
+    }
+
+    if (action === 'filter_type') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#typeFilter', params.type || 'all');
+      await wait(500);
+      return answer(statusLine());
+    }
+
+    if (action === 'describe_page') {
+      return answer(describePage());
+    }
+
+    if (action === 'open_profile') {
+      if (!sessionStorage.getItem('fi-token')) return answer(t().signedOut);
+      window.location.href = '/profile.html';
+      return answer(t().profile);
+    }
+
+    if (action === 'open_notifications') {
+      var bell = document.getElementById('fi-bell');
+      if (bell) {
+        bell.click();
+        return answer(t().notifications);
+      }
+      return answer(t().nothing);
+    }
+
+    if (action === 'open_saved') {
+      var savedBtn = document.getElementById('fiSaved');
+      if (savedBtn) {
+        savedBtn.click();
+        return answer(t().saved);
+      }
+      return answer(t().nothing);
+    }
+
+    if (action === 'open_stats') {
+      clickPage('insights');
+      await wait(500);
+      return answer(t().stats);
+    }
+
+    if (action === 'open_post') {
+      clickPage('report');
+      await wait(600);
+      return answer(t().post);
+    }
+
+    if (action === 'clarify') {
+      var asked = params.question || t().nothing;
+      answer(asked);
+      var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (Recognition) {
+        await wait(1400);
+        start();
+      }
+      return asked;
+    }
+
+    if (action === 'stop_listening') {
+      stop();
+      return answer(t().stopped);
+    }
+
+    return answer(t().nothing);
+  }
+
+  async function run(heard) {
+    var text = String(heard || '').trim();
+    if (!text) return;
+    lastHeard = text;
+    show(t().thinking, text, '');
+    var reply;
+    try {
+      var response = await fetch('/api/ai/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text, lang: LANG })
+      });
+      reply = await response.json();
+    } catch (e) {
+      return answer(t().offline);
+    }
+    if (!response.ok || !reply || !reply.action) return answer(t().offline);
+    statusEl.textContent = '';
+    return execute(reply.action, reply.params || {});
+  }
+
   async function start() {
     if (listening) { stop(); return; }
     listening = true;
-    micBusy = true;
     micBtn.classList.add('live');
     show(t().listening, '', '');
     setStatus();
@@ -457,7 +790,6 @@
       stream = await openStream();
     } catch (e) {
       listening = false;
-      micBusy = false;
       micBtn.classList.remove('live');
       show('', '', t().blocked);
       setStatus();
@@ -544,7 +876,6 @@
           micStream = null;
         }
         listening = false;
-        micBusy = false;
         startFinish = null;
         micBtn.classList.remove('live');
         setStatus();
@@ -597,7 +928,6 @@
     clearInterval(meterTimer);
     meterTimer = null;
     listening = false;
-    micBusy = false;
     if (micBtn) micBtn.classList.remove('live');
     setStatus();
   }
