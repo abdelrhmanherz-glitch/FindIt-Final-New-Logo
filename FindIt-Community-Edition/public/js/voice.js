@@ -16,6 +16,15 @@
       listening: 'Listening...',
       thinking: 'Working on it...',
       heard: 'I heard',
+      explore: function (n) { return 'I am on the explore page. ' + n + ' ads.'; },
+      filterType: function (kind, n) { return 'I filtered by ' + kind + '. ' + n + ' ads.'; },
+      profile: 'I opened your profile.',
+      signedOut: 'Sign in first and I will open your profile.',
+      notifications: 'I opened your notifications.',
+      saved: 'I opened your saved searches.',
+      stats: 'I opened the stats page.',
+      post: 'This is the post form. Fill it and tap Publish.',
+      retry: 'Try again',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
@@ -44,6 +53,15 @@
       listening: 'Dinliyorum...',
       thinking: 'Bakıyorum...',
       heard: 'Duyduğum',
+      explore: function (n) { return 'Keşfet sayfasındayım. ' + n + ' ilan var.'; },
+      filterType: function (kind, n) { return kind + ' olarak filtreledim. ' + n + ' ilan.'; },
+      profile: 'Profilini açtım.',
+      signedOut: 'Önce giriş yap, sonra profilini açarım.',
+      notifications: 'Bildirimlerini açtım.',
+      saved: 'Kaydedilen aramaları açtım.',
+      stats: 'İstatistikler sayfasını açtım.',
+      post: 'İlan formu burada. Doldur ve Yayınla düğmesine bas.',
+      retry: 'Tekrar dene',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
@@ -72,6 +90,15 @@
       listening: 'أستمع...',
       thinking: 'لحظة...',
       heard: 'سمعت',
+      explore: function (n) { return 'أنا في صفحة الاستكشاف. ' + n + ' إعلان.'; },
+      filterType: function (kind, n) { return 'رشحت حسب ' + kind + '. ' + n + ' إعلان.'; },
+      profile: 'فتحت ملفك الشخصي.',
+      signedOut: 'سجل الدخول أولاً وسأفتح ملفك.',
+      notifications: 'فتحت إشعاراتك.',
+      saved: 'فتحت البحوث المحفوظة.',
+      stats: 'فتحت صفحة الإحصائيات.',
+      post: 'استمارة النشر هنا. املأها واضغط نشر.',
+      retry: 'حاول مرة أخرى',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
@@ -103,7 +130,11 @@
   };
 
   var LANG = localStorage.getItem('fi-voice-lang') || 'en';
-  var panel, micBtn, heardEl, replyEl, statusEl;
+  var panel, micBtn, heardEl, replyEl, statusEl, retryBtn;
+  var lastHeard = '';
+  var heardSomething = false;
+  var errored = false;
+  var restarts = 0;
   var recognition = null;
   var listening = false;
   var watchdog = null;
@@ -138,6 +169,9 @@
       '.voice-panel h4{margin:0 0 6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}',
       '.voice-panel p{margin:0 0 6px}',
       '.voice-panel .heard{font-weight:600}',
+      '.voice-panel .retry{margin:2px 0 8px;border:1px solid rgba(255,255,255,.28);background:transparent;',
+      'color:#dce8ff;border-radius:999px;padding:3px 12px;font-size:12px;cursor:pointer}',
+      '.voice-panel .retry:hover{background:rgba(255,255,255,.1)}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
       '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
@@ -171,6 +205,7 @@
       '<h4 class="voice-title"></h4>' +
       '<p class="status"></p>' +
       '<p class="heard"></p>' +
+      '<button class="retry" type="button" hidden></button>' +
       '<p class="reply"></p>' +
       '<small class="hint"></small>';
     document.body.appendChild(panel);
@@ -178,6 +213,11 @@
     statusEl = panel.querySelector('.status');
     heardEl = panel.querySelector('.heard');
     replyEl = panel.querySelector('.reply');
+    retryBtn = panel.querySelector('.retry');
+    retryBtn.addEventListener('click', function () {
+      if (lastHeard) run(lastHeard);
+      else start();
+    });
 
     micBtn.addEventListener('click', function () {
       if (listening) stop();
@@ -217,6 +257,10 @@
     if (status !== undefined) statusEl.textContent = status;
     if (heard !== undefined) heardEl.textContent = heard ? t().heard + ': "' + heard + '"' : '';
     if (reply !== undefined) replyEl.textContent = reply;
+    if (retryBtn) {
+      retryBtn.hidden = !(lastHeard && !listening);
+      retryBtn.textContent = t().retry;
+    }
   }
 
   function speak(text) {
@@ -379,6 +423,60 @@
       return answer(t().formReady(params.title || ''));
     }
 
+    if (action === 'open_explore') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#typeFilter', 'all');
+      setSelect('#categoryFilter', 'all');
+      await wait(400);
+      return answer(t().explore(countCards()));
+    }
+
+    if (action === 'filter_type') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#typeFilter', params.type || 'all');
+      await wait(500);
+      var kind = params.type === 'lost' ? WORDS[LANG].lost : params.type === 'found' ? WORDS[LANG].found : (LANG === 'tr' ? 'hepsi' : LANG === 'ar' ? 'الكل' : 'all items');
+      return answer(t().filterType(kind, countCards()));
+    }
+
+    if (action === 'open_profile') {
+      if (!sessionStorage.getItem('fi-token')) return answer(t().signedOut);
+      window.location.href = '/profile.html';
+      return answer(t().profile);
+    }
+
+    if (action === 'open_notifications') {
+      var bell = document.getElementById('fi-bell');
+      if (bell) {
+        bell.click();
+        return answer(t().notifications);
+      }
+      return answer(t().nothing);
+    }
+
+    if (action === 'open_saved') {
+      var savedBtn = document.getElementById('fiSaved');
+      if (savedBtn) {
+        savedBtn.click();
+        return answer(t().saved);
+      }
+      return answer(t().nothing);
+    }
+
+    if (action === 'open_stats') {
+      clickPage('insights');
+      await wait(500);
+      return answer(t().stats);
+    }
+
+    if (action === 'open_post') {
+      clickPage('report');
+      await wait(600);
+      return answer(t().post);
+    }
+
     if (action === 'clarify') {
       var asked = params.question || t().nothing;
       answer(asked);
@@ -401,6 +499,7 @@
   async function run(heard) {
     var text = String(heard || '').trim();
     if (!text) return;
+    lastHeard = text;
     show(t().thinking, text, '');
     var reply;
     try {
@@ -429,20 +528,32 @@
       recognition.lang = LANG_TAGS[LANG];
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
+      recognition.continuous = false;
+      recognition.onspeechstart = function () {
+        heardSomething = true;
+        clearTimeout(watchdog);
+      };
+      recognition.onspeechend = function () {
+        try { recognition.stop(); } catch (e) { /* already stopped */ }
+      };
       recognition.onstart = function () {
         clearTimeout(watchdog);
+        heardSomething = false;
+        errored = false;
         listening = true;
         micBtn.classList.add('live');
         show(t().listening, '', '');
       };
       recognition.onresult = function (event) {
         clearTimeout(watchdog);
+        heardSomething = true;
         var said = event.results[0][0].transcript;
         show('', said, t().thinking);
         run(said);
       };
       recognition.onerror = function (event) {
         clearTimeout(watchdog);
+        errored = true;
         listening = false;
         micBtn.classList.remove('live');
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') show('', '', t().blocked);
@@ -452,17 +563,24 @@
       recognition.onend = function () {
         listening = false;
         micBtn.classList.remove('live');
+        // Chrome sometimes ends the turn before any speech arrives; give it two more tries.
+        if (!heardSomething && !errored && restarts < 2) {
+          restarts++;
+          try { recognition.start(); } catch (e) { /* give up quietly */ }
+        }
       };
       show(t().listening, '', '');
       recognition.start();
       // Some browsers never report a blocked microphone, they just stay silent.
+      // Wait long enough for speech to start before calling the mic blocked.
+      restarts = 0;
       clearTimeout(watchdog);
       watchdog = setTimeout(function () {
-        if (!listening && !replyEl.textContent) {
+        if (!heardSomething) {
           show('', '', t().blocked);
           stop();
         }
-      }, 5000);
+      }, 12000);
     } catch (e) {
       show('', '', t().noSpeech);
     }
