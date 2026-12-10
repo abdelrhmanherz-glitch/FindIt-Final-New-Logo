@@ -43,6 +43,7 @@
       ttsOn: 'spoken replies on',
       ttsOff: 'spoken replies unavailable',
       transcribing: 'Transcribing your recording...',
+      noSpeech: 'I did not hear anything. Tap the mic and speak right after it lights up.',
       noVoice: 'This browser has no voice to speak with, so the answers are text only.',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
@@ -99,6 +100,7 @@
       ttsOn: 'sesli yanıt açık',
       ttsOff: 'sesli yanıt yok',
       transcribing: 'Kaydın yazıya çevriliyor...',
+      noSpeech: 'Hiçbir şey duymadım. Mikrofona dokun ve ışık yanınca konuş.',
       noVoice: 'Bu tarayıcıda konuşacak bir ses yok, yanıtlar sadece yazı olarak görünecek.',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
@@ -155,6 +157,7 @@
       ttsOn: 'الردود الصوتية متاحة',
       ttsOff: 'الردود الصوتية غير متاحة',
       transcribing: 'أحوّل تسجيلك إلى نص...',
+      noSpeech: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم مباشرة بعد أن يضيء.',
       noVoice: 'لا يوجد صوت في هذا المتصفح، لذا ستظهر الردود كنص فقط.',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
@@ -194,6 +197,7 @@
   var recChunks = [];
   var micStream = null;
   var meterTimer = null;
+  var turn = 0;
   var lastHeard = '';
   var heardSomething = false;
   var errored = false;
@@ -416,7 +420,7 @@
 
   // Browser speech recognition is unreliable on some machines, so the recording itself
   // goes to the server, which transcribes it and runs the same command pipeline.
-  async function uploadAudio(blob) {
+  async function uploadAudio(blob, myTurn) {
     if (!blob || !blob.size) { show('', '', t().nothing); return; }
     show(t().transcribing, '', t().thinking);
     var base64;
@@ -437,8 +441,10 @@
     } catch (e) {
       return answer(t().offline);
     }
+    if (myTurn !== turn) return;
     if (!response.ok || !reply || !reply.action) return answer(t().offline);
-    if (reply.heard) show('', reply.heard, t().thinking);
+    if (!reply.heard) return answer(t().noSpeech);
+    show('', reply.heard, t().thinking);
     if (reply.action === 'unknown') return answer(t().nothing);
     return execute(reply.action, reply.params || {});
   }
@@ -782,6 +788,8 @@
 
   async function start() {
     if (listening) { stop(); return; }
+    turn++;
+    var myTurn = turn;
     listening = true;
     micBtn.classList.add('live');
     show(t().listening, '', '');
@@ -797,19 +805,24 @@
       setStatus();
       return;
     }
+    if (myTurn !== turn) {
+      stream.getTracks().forEach(function (tr) { tr.stop(); });
+      return;
+    }
     micStream = stream;
 
-    recChunks = [];
+    // Everything the recording produces lives in this turn's own variables, so a
+    // previous turn's audio can never be uploaded again.
+    var chunks = [];
     var recorder = null;
     try {
       recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+      recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       recorder.start();
-      mediaRecorder = recorder;
     } catch (e) {
       recorder = null;
-      mediaRecorder = null;
     }
+    mediaRecorder = recorder;
 
     // Optional fast path: only used when the browser really returns words.
     var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -835,33 +848,45 @@
 
     var AudioCtx = window.AudioContext || window.webkitAudioContext;
     var ctx = null;
+    var analyser = null;
     var spoke = false;
     var quietSince = 0;
     var startedAt = Date.now();
     if (AudioCtx) {
       try {
         ctx = new AudioCtx();
-        var source = ctx.createMediaStreamSource(stream);
-        var analyser = ctx.createAnalyser();
+        if (ctx.state === 'suspended' && ctx.resume) {
+          try { await ctx.resume(); } catch (e) { /* stay suspended */ }
+        }
+        analyser = ctx.createAnalyser();
         analyser.fftSize = 1024;
-        source.connect(analyser);
-        var buf = new Uint8Array(analyser.fftSize);
-        clearInterval(meterTimer);
-        meterTimer = setInterval(function () {
-          analyser.getByteTimeDomainData(buf);
-          var peak = 0;
-          for (var i = 0; i < buf.length; i++) {
-            var v = Math.abs(buf[i] - 128);
-            if (v > peak) peak = v;
-          }
-          var now = Date.now();
-          if (peak > 6) { spoke = true; quietSince = 0; }
-          else if (spoke && !quietSince) { quietSince = now; }
-          if ((spoke && quietSince && now - quietSince > 1200) || now - startedAt > 10000) finish();
-        }, 100);
+        ctx.createMediaStreamSource(stream).connect(analyser);
       } catch (e) {
-        ctx = null;
+        analyser = null;
       }
+    }
+    var metering = !!analyser;
+
+    clearInterval(meterTimer);
+    if (metering) {
+      var buf = new Uint8Array(analyser.fftSize);
+      meterTimer = setInterval(function () {
+        analyser.getByteTimeDomainData(buf);
+        var peak = 0;
+        for (var i = 0; i < buf.length; i++) {
+          var v = Math.abs(buf[i] - 128);
+          if (v > peak) peak = v;
+        }
+        var now = Date.now();
+        if (peak > 4) { spoke = true; quietSince = 0; }
+        else if (spoke && !quietSince) { quietSince = now; }
+        if (spoke && quietSince && now - quietSince > 1000) finish();
+        else if (!spoke && now - startedAt > 5000) finish();
+        else if (now - startedAt > 9000) finish();
+      }, 100);
+    } else {
+      // No level meter available: record a fixed window instead of hanging.
+      meterTimer = setTimeout(finish, 6000);
     }
 
     var finishing = false;
@@ -869,6 +894,7 @@
       if (finishing) return;
       finishing = true;
       clearInterval(meterTimer);
+      clearTimeout(meterTimer);
       meterTimer = null;
       if (recognition) { try { recognition.stop(); } catch (e) { /* already stopped */ } }
       var done = function () {
@@ -881,25 +907,26 @@
         startFinish = null;
         micBtn.classList.remove('live');
         setStatus();
+        if (myTurn !== turn) return;
         if (quickText && quickText.trim().length > 1) {
           show('', quickText, t().thinking);
           run(quickText);
           return;
         }
         var blob = null;
-        if (recChunks.length) {
-          try { blob = new Blob(recChunks, { type: (recorder && recorder.mimeType) || 'audio/webm' }); } catch (e) { blob = null; }
+        if (chunks.length) {
+          try { blob = new Blob(chunks, { type: (recorder && recorder.mimeType) || 'audio/webm' }); } catch (e) { blob = null; }
         }
-        recChunks = [];
-        if (!spoke && (!blob || blob.size < 1200)) {
-          show('', '', t().nothing);
+        chunks = [];
+        if (!blob || blob.size < 1200) {
+          show('', '', spoke ? t().nothing : t().noSpeech);
           return;
         }
-        uploadAudio(blob);
+        uploadAudio(blob, myTurn);
       };
-      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-        mediaRecorder.onstop = done;
-        try { mediaRecorder.stop(); } catch (e) { done(); }
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.onstop = done;
+        try { recorder.stop(); } catch (e) { done(); }
       } else {
         done();
       }
@@ -908,18 +935,17 @@
 
     clearTimeout(watchdog);
     watchdog = setTimeout(function () {
-      if (!spoke && listening) {
-        show('', '', t().blocked);
-        finish();
-      }
+      if (myTurn === turn && listening) finish();
     }, 12000);
   }
 
   function stop() {
     clearTimeout(watchdog);
     speechQueue.length = 0;
+    turn++;
     if (startFinish) {
       var finishNow = startFinish;
+      startFinish = null;
       try { finishNow(); } catch (e) { /* already finished */ }
     }
     if (recognition) { try { recognition.stop(); } catch (e) { /* already stopped */ } }
@@ -928,6 +954,7 @@
       micStream = null;
     }
     clearInterval(meterTimer);
+    clearTimeout(meterTimer);
     meterTimer = null;
     listening = false;
     if (micBtn) micBtn.classList.remove('live');
