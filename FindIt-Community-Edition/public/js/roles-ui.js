@@ -10,9 +10,6 @@ var wrap=document.createElement('div');wrap.className='form-group';
 wrap.innerHTML='<label>'+t.type+'</label><select class="field" name="kind"><option value="student">'+t.student+'</option><option value="admin">'+t.admin+'</option></select>';
 form.insertBefore(wrap,form.firstChild);
 var btn=form.querySelector('button[type=submit]');
-if(reg){
-var h=document.createElement('div');h.innerHTML=fieldHtml(t.sno,'studentNo','text','inputmode="numeric" maxlength="9"');
-while(h.firstChild)form.insertBefore(h.firstChild,btn)}
 var err=document.createElement('p');err.className='fi-role-err';err.style.cssText='color:#ff8a8a;font-size:13px;margin:8px 0;min-height:0';form.insertBefore(err,btn);
 if(!reg){var fl=document.createElement('a');fl.href='#';fl.textContent=t.forgot;fl.style.cssText='display:block;margin:10px 0;font-size:14px';fl.addEventListener('click',function(ev){ev.preventDefault();forgotView(form)});form.appendChild(fl)}
 var sel=wrap.querySelector('select');
@@ -49,6 +46,7 @@ var ph=null;try{ph=sessionStorage.getItem('fi-pending-photo')}catch(e){}
 if(!ph){location.reload();return}
 fetch('/api/me/photo',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({photo:ph})}).catch(function(){}).then(function(){try{sessionStorage.removeItem('fi-pending-photo')}catch(e){};location.reload()})}
 function send(form,mode,d,box,cardToken){
+if(mode==='register'&&d.kind==='student'&&!cardToken){box.textContent=(L()==='tr'?'Kayit icin ogrenci karti kontrolu gerekli':'The student card check is required to register');return}
 if(cardToken)d.cardToken=cardToken;
 fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
 if(x.ok&&x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}
@@ -61,7 +59,6 @@ var d={};new FormData(form).forEach(function(v,k){d[k]=v});
 var mode=form.dataset.mode==='register'?'register':'login';
 var box=form.querySelector('.fi-role-err');box.textContent='';
 if(mode==='register'&&d.kind==='student'&&window.fiCardStep){window.fiCardStep(form,d,box,send);return}
-if(mode==='register'&&d.kind==='student'&&!/^2[0-9]{8}$/.test(String(d.studentNo||'').trim())){box.textContent=TX[L()].snoRule;return}
 send(form,mode,d,box,null)
 },true);
 })();
