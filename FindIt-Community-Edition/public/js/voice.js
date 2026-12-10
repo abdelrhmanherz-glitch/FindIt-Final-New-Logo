@@ -51,6 +51,10 @@
       wakeHeard: "I'm listening",
       wakeBlocked: 'This browser cannot listen for the wake word. Use the mic button.',
       shortcut: 'Press / to open this panel, Esc to close it.',
+      micSpeak: 'Speak',
+      micStop: 'Stop',
+      didNotCatch: 'I did not catch that. Try again, or type the command below.',
+      wakeTap: 'Tap the mic once so the browser lets the assistant listen.',
       noVoice: 'This browser has no voice to speak with, so the answers are text only.',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
@@ -115,6 +119,10 @@
       wakeHeard: 'Dinliyorum',
       wakeBlocked: 'Bu tarayıcı uyandırma sözcüğünü dinleyemiyor. Mikrofon düğmesini kullan.',
       shortcut: 'Paneli açmak için /, kapatmak için Esc.',
+      micSpeak: 'Konuş',
+      micStop: 'Durdur',
+      didNotCatch: 'Anlayamadım. Tekrar dene veya komutu aşağıya yaz.',
+      wakeTap: 'Tarayıcının dinlemesine izin vermek için mikrofona bir kez dokun.',
       noVoice: 'Bu tarayıcıda konuşacak bir ses yok, yanıtlar sadece yazı olarak görünecek.',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
@@ -179,6 +187,10 @@
       wakeHeard: 'أنا أسمع',
       wakeBlocked: 'هذا المتصفح لا يستطيع الاستماع لكلمة التنبيه. استخدم زر الميكروفون.',
       shortcut: 'اضغط / لفتح اللوحة و Esc لإغلاقها.',
+      micSpeak: 'تكلم',
+      micStop: 'توقف',
+      didNotCatch: 'لم أفهم. حاول مرة أخرى أو اكتب الأمر أدناه.',
+      wakeTap: 'اضغط الميكروفون مرة واحدة ليسمح المتصفح بالاستماع.',
       noVoice: 'لا يوجد صوت في هذا المتصفح، لذا ستظهر الردود كنص فقط.',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
@@ -225,6 +237,9 @@
   var wakeRec = null;
   var wakeBusy = false;
   var wakeErrors = 0;
+  var wakeNeedsGesture = false;
+  var panelMic = null;
+  var embedTimer = null;
   var lastHeard = '';
   var heardSomething = false;
   var errored = false;
@@ -279,7 +294,11 @@
       '.voice-panel .wake{display:flex;align-items:center;gap:8px;margin:4px 0 2px;font-size:12px;cursor:pointer}',
       '.voice-panel .wake input{width:16px;height:16px;accent-color:#38bdf8}',
       '.voice-panel .shortcut{margin:2px 0 0;font-size:11px;opacity:.6}',
-      '#assistantDock{display:none!important}',
+      '.voice-btn{display:none!important}',
+      '.voice-panel.embedded{position:static;inset:auto;left:auto;top:auto;bottom:auto;right:auto;width:100%;max-width:none;max-height:none;box-shadow:none;border:0;background:transparent;padding:0;margin:0 0 8px}',
+      '.voice-panel.embedded .close{display:none}',
+      '.voice-panel .panel-mic{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:linear-gradient(140deg,#1d4ed8,#0ea5e9);color:#fff;font-weight:600;font-size:13px;cursor:pointer}',
+      '.voice-panel .panel-mic.live{background:linear-gradient(140deg,#b91c1c,#ef4444)}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
       '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
@@ -312,6 +331,7 @@
         '<button type="button" data-lang="ar">العربية</button>' +
       '</div>' +
       '<h4 class="voice-title"></h4>' +
+      '<button class="panel-mic" type="button"><span aria-hidden="true">&#127908;</span> <span class="panel-mic-label"></span></button>' +
       '<p class="status"></p>' +
       '<p class="mic-state"></p>' +
       '<p class="heard"></p>' +
@@ -333,6 +353,8 @@
     retryBtn = panel.querySelector('.retry');
     askInput = panel.querySelector('.ask-input');
     askSend = panel.querySelector('.ask-send');
+    panelMic = panel.querySelector('.panel-mic');
+    panelMic.addEventListener('click', function () { if (listening) stop(); else start(); });
     wakeToggle = panel.querySelector('.wake-toggle');
     shortcutEl = panel.querySelector('.shortcut');
     wakeToggle.addEventListener('change', function () { setWake(wakeToggle.checked); });
@@ -341,8 +363,9 @@
       if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
     });
     retryBtn.addEventListener('click', function () {
-      if (lastHeard) run(lastHeard);
-      else start();
+      // Always record again; reusing the last sentence would repeat an old answer.
+      lastHeard = '';
+      start();
     });
 
     micBtn.addEventListener('click', function () {
@@ -394,6 +417,11 @@
       wakeToggle.checked = wakeOn;
     }
     if (shortcutEl) shortcutEl.textContent = t().shortcut;
+    if (panelMic) {
+      var micLabel = panel.querySelector('.panel-mic-label');
+      if (micLabel) micLabel.textContent = listening ? t().micStop : t().micSpeak;
+      panelMic.setAttribute('aria-label', listening ? t().micStop : t().micSpeak);
+    }
     if (micBtn) {
       micBtn.setAttribute('aria-label', t().assistant);
       micBtn.setAttribute('title', t().assistant);
@@ -493,7 +521,7 @@
     }
     if (myTurn !== turn) return;
     if (!response.ok || !reply || !reply.action) return answer(t().offline);
-    if (!reply.heard) return answer(t().noSpeech);
+    if (!reply.heard) return answer(t().didNotCatch);
     show('', reply.heard, t().thinking);
     if (reply.action === 'unknown') return answer(t().nothing);
     return execute(reply.action, reply.params || {});
@@ -594,6 +622,9 @@
   }
 
   function answer(text) {
+    lastHeard = '';
+    if (heardEl) heardEl.textContent = '';
+    if (retryBtn) retryBtn.hidden = true;
     replyEl.textContent = text;
     speak(text);
     return text;
@@ -841,7 +872,9 @@
     turn++;
     var myTurn = turn;
     listening = true;
+    lastHeard = '';
     micBtn.classList.add('live');
+    if (panelMic) panelMic.classList.add('live');
     show(t().listening, '', '');
     setStatus();
 
@@ -872,10 +905,20 @@
       try { recorder.start(); } catch (e) { startedRec = false; }
     }
     try {
-      recorder = new MediaRecorder(stream);
+      // Small mono, low bitrate upload: the transcription is only as good as it needs to be.
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 24000 });
+      } catch (e) {
+        recorder = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+      }
       recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     } catch (e) {
-      recorder = null;
+      try {
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      } catch (err) {
+        recorder = null;
+      }
     }
     mediaRecorder = recorder;
 
@@ -964,6 +1007,8 @@
         listening = false;
         startFinish = null;
         micBtn.classList.remove('live');
+        if (panelMic) panelMic.classList.remove('live');
+        relabel();
         setStatus();
         if (myTurn !== turn) return;
         if (quickText && quickText.trim().length > 1) {
@@ -1019,18 +1064,31 @@
     setStatus();
   }
 
-  function openPanel(focus) {
-    if (!panel) return;
+  function embedPanel() {
+    var win = document.getElementById('chatWindow');
+    if (!win || !panel) return;
+    if (panel.parentElement !== win) {
+      panel.classList.add('embedded');
+      var form = win.querySelector('form');
+      if (form) win.insertBefore(panel, form);
+      else win.appendChild(panel);
+    }
     panel.hidden = false;
-    parkDock();
+  }
+
+  function openPanel(focus) {
+    var win = document.getElementById('chatWindow');
+    var launcher = document.getElementById('chatLauncher');
+    if (win && win.hidden && launcher) { try { launcher.click(); } catch (e) { /* already open */ } }
+    embedPanel();
+    if (panel) { panel.hidden = false; }
     if (focus && askInput) { try { askInput.focus(); } catch (e) { /* not focusable yet */ } }
   }
 
   function closePanel() {
-    if (!panel) return;
     if (listening) stop();
-    panel.hidden = true;
-    parkDock();
+    var close = document.getElementById('chatClose');
+    if (close) { try { close.click(); } catch (e) { /* already closed */ } }
   }
 
   function wakeHeard() {
@@ -1089,8 +1147,12 @@
       // If the browser will not listen at all, say so instead of claiming to listen.
       if (why === 'not-allowed' || why === 'service-not-allowed' || wakeErrors > 5) {
         wakeErrors = 0;
-        setWake(false);
-        show('', '', t().wakeBlocked);
+        // Keep his choice: the toggle stays on and the listener retries on the next tap.
+        wakeNeedsGesture = true;
+        wakeOn = false;
+        if (wakeToggle) wakeToggle.checked = true;
+        show('', '', t().wakeTap);
+        setStatus();
       }
     };
     rec.onend = function () {
@@ -1114,11 +1176,20 @@
       var tag = String(el.tagName || '').toLowerCase();
       var typing = tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
       if (e.key === 'Escape') { closePanel(); return; }
+      if (wakeNeedsGesture) { wakeNeedsGesture = false; startWake(); }
       if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         openPanel(true);
       }
     });
+    embedPanel();
+    if (localStorage.getItem('fi-wake') === '1') {
+      wakeOn = true;
+      if (wakeToggle) wakeToggle.checked = true;
+      startWake();
+    }
+    clearInterval(embedTimer);
+    embedTimer = setInterval(embedPanel, 1500);
     if (window.speechSynthesis) {
       loadVoices();
       window.speechSynthesis.onvoiceschanged = loadVoices;
