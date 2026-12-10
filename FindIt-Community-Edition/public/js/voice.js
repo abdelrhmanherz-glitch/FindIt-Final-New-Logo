@@ -224,6 +224,7 @@
   var wakeOn = false;
   var wakeRec = null;
   var wakeBusy = false;
+  var wakeErrors = 0;
   var lastHeard = '';
   var heardSomething = false;
   var errored = false;
@@ -1068,6 +1069,7 @@
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = function (event) {
+      wakeErrors = 0;
       var said = '';
       for (var i = event.resultIndex || 0; i < event.results.length; i++) {
         said += (event.results[i][0] && event.results[i][0].transcript) || '';
@@ -1081,7 +1083,16 @@
         setTimeout(function () { wakeBusy = false; }, 6000);
       }
     };
-    rec.onerror = function () { /* onend restarts it */ };
+    rec.onerror = function (event) {
+      var why = (event && event.error) || '';
+      wakeErrors++;
+      // If the browser will not listen at all, say so instead of claiming to listen.
+      if (why === 'not-allowed' || why === 'service-not-allowed' || wakeErrors > 5) {
+        wakeErrors = 0;
+        setWake(false);
+        show('', '', t().wakeBlocked);
+      }
+    };
     rec.onend = function () {
       if (wakeOn && wakeRec === rec && !wakeBusy) {
         setTimeout(function () { if (wakeOn && wakeRec === rec) { try { rec.start(); } catch (e) { /* already running */ } } }, 600);
