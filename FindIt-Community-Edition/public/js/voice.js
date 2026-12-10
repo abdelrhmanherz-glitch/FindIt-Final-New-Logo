@@ -1319,7 +1319,7 @@
     // Say it first: instant proof that the wake word landed, before any transcription.
     speak(t().wakeHeard);
     openPanel(true);
-    show('', '', t().wakeHeard);
+    show(t().wakeHeard, '', '');
     setTimeout(function () { if (!listening) start(); }, 700);
   }
 
