@@ -9,6 +9,7 @@ fields:['Enter a name, a valid email and a password of at least 8 characters','A
 pw:['Password must be at least 8 characters and include a letter and a number','Şifre en az 8 karakter olmalı ve bir harf ile bir rakam içermeli'],
 sno:['Student number must be 9 digits and start with 2 (e.g. 214210115)','Öğrenci numarası 9 haneli olmalı ve 2 ile başlamalı (örn. 214210115)'],
 kind:['Choose Student or Admin','Öğrenci veya Yönetici seçin'],
+cardrequired:['Your student card is required to register','Kayıt için öğrenci kartınız gerekli'],
 email:['Email already registered','Bu e-posta zaten kayıtlı'],
 snotaken:['This student number already has an account','Bu öğrenci numarası için zaten bir hesap var'],
 mailfail:['Could not send the email. Try again later.','E-posta gönderilemedi. Daha sonra tekrar deneyin.'],
@@ -72,6 +73,7 @@ json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(kind==='admin'){err(json,res,403,'notadmin');return true}
 if(kind!=='student'){err(json,res,400,'kind');return true}
 const cardRec=b.cardToken?require('./card').peek(String(b.cardToken)):null;
+if(kind==='student'&&!cardRec){err(json,res,400,'cardrequired');return true}
 const typedName=String(b.name||'').trim();
 const name=String((cardRec&&cardRec.name)||typedName).trim();
 if(name.length<2||name.length>60||!/^\S+@\S+\.\S+$/.test(email)){err(json,res,400,'fields');return true}
