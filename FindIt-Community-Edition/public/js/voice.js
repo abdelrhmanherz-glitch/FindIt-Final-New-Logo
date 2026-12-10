@@ -340,10 +340,6 @@
       '<p class="heard"></p>' +
       '<button class="retry" type="button" hidden></button>' +
       '<p class="reply"></p>' +
-      '<div class="ask">' +
-        '<input class="ask-input" type="text" autocomplete="off">' +
-        '<button class="ask-send" type="button"></button>' +
-      '</div>' +
       '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
       '<small class="hint"></small>' +
       '<small class="shortcut"></small>';
@@ -354,17 +350,11 @@
     heardEl = panel.querySelector('.heard');
     replyEl = panel.querySelector('.reply');
     retryBtn = panel.querySelector('.retry');
-    askInput = panel.querySelector('.ask-input');
-    askSend = panel.querySelector('.ask-send');
     panelMic = panel.querySelector('.panel-mic');
     panelMic.addEventListener('click', function () { if (listening) stop(); else start(); });
     wakeToggle = panel.querySelector('.wake-toggle');
     shortcutEl = panel.querySelector('.shortcut');
     wakeToggle.addEventListener('change', function () { setWake(wakeToggle.checked); });
-    askSend.addEventListener('click', function () { sendTyped(); });
-    askInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
-    });
     retryBtn.addEventListener('click', function () {
       // Always record again; reusing the last sentence would repeat an old answer.
       lastHeard = '';
@@ -405,14 +395,7 @@
     panel.querySelector('.hint').textContent = t().hint;
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
-    if (askInput) {
-      askInput.placeholder = t().ask;
-      askInput.setAttribute('aria-label', t().ask);
-    }
-    if (askSend) {
-      askSend.textContent = t().send;
-      askSend.setAttribute('aria-label', t().send);
-    }
+    if (askInput) askInput.setAttribute('aria-label', t().ask);
     if (wakeToggle) {
       var wakeLabel = panel.querySelector('.wake-label');
       if (wakeLabel) wakeLabel.textContent = t().wakeToggle;
@@ -1067,6 +1050,30 @@
     setStatus();
   }
 
+  function bindChatInput(win) {
+    var input = win.querySelector('#aiInput');
+    if (!input) return;
+    askInput = input;
+    if (input.dataset.fiBound === '1') return;
+    input.dataset.fiBound = '1';
+    // The assistant's own field runs the voice command pipeline, not the old chat.
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendTyped();
+      }
+    }, true);
+    var form = input.form || win.querySelector('form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendTyped();
+      }, true);
+    }
+  }
+
   function embedPanel() {
     var win = document.getElementById('chatWindow');
     if (!win || !panel) return;
@@ -1077,6 +1084,7 @@
       else win.appendChild(panel);
     }
     panel.hidden = false;
+    bindChatInput(win);
   }
 
   function openPanel(focus) {
