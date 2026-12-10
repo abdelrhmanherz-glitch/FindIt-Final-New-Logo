@@ -62,7 +62,7 @@
           name: $('#name').value.trim(),
           email: $('#email').value.trim(),
           message: message,
-          page: document.referrer || location.href
+          page: location.href
         })
       });
       const d = await r.json().catch(() => ({}));
