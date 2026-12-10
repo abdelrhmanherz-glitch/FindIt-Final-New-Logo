@@ -608,8 +608,8 @@
   }
 
   function answer(text) {
+    // Keep this turn's transcript on screen; it is only cleared when a new turn starts.
     lastHeard = '';
-    if (heardEl) heardEl.textContent = '';
     if (retryBtn) retryBtn.hidden = true;
     replyEl.textContent = text;
     speak(text);
