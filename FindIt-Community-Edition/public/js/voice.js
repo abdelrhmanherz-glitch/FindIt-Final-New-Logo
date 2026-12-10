@@ -373,15 +373,16 @@
         listening = false;
         micBtn.classList.remove('live');
       };
+      show(t().listening, '', '');
       recognition.start();
       // Some browsers never report a blocked microphone, they just stay silent.
       clearTimeout(watchdog);
       watchdog = setTimeout(function () {
-        if (!listening && !panel.hidden && !replyEl.textContent) {
+        if (!listening && !replyEl.textContent) {
           show('', '', t().blocked);
           stop();
         }
-      }, 6000);
+      }, 5000);
     } catch (e) {
       show('', '', t().noSpeech);
     }
