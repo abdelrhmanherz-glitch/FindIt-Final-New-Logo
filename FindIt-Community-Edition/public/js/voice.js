@@ -44,6 +44,13 @@
       ttsOff: 'spoken replies unavailable',
       transcribing: 'Transcribing your recording...',
       noSpeech: 'I did not hear anything. Tap the mic and speak right after it lights up.',
+      assistant: 'FindIt Assistant',
+      wakeToggle: 'Listen: Hey FindIt',
+      wakeOn: 'listening for "Hey FindIt"',
+      wakeOff: 'wake word off',
+      wakeHeard: "I'm listening",
+      wakeBlocked: 'This browser cannot listen for the wake word. Use the mic button.',
+      shortcut: 'Press / to open this panel, Esc to close it.',
       noVoice: 'This browser has no voice to speak with, so the answers are text only.',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
@@ -101,6 +108,13 @@
       ttsOff: 'sesli yanıt yok',
       transcribing: 'Kaydın yazıya çevriliyor...',
       noSpeech: 'Hiçbir şey duymadım. Mikrofona dokun ve ışık yanınca konuş.',
+      assistant: 'FindIt Asistanı',
+      wakeToggle: 'Dinle: Hey FindIt',
+      wakeOn: '"Hey FindIt" dinleniyor',
+      wakeOff: 'uyandırma sözcüğü kapalı',
+      wakeHeard: 'Dinliyorum',
+      wakeBlocked: 'Bu tarayıcı uyandırma sözcüğünü dinleyemiyor. Mikrofon düğmesini kullan.',
+      shortcut: 'Paneli açmak için /, kapatmak için Esc.',
       noVoice: 'Bu tarayıcıda konuşacak bir ses yok, yanıtlar sadece yazı olarak görünecek.',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
@@ -158,6 +172,13 @@
       ttsOff: 'الردود الصوتية غير متاحة',
       transcribing: 'أحوّل تسجيلك إلى نص...',
       noSpeech: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم مباشرة بعد أن يضيء.',
+      assistant: 'مساعد FindIt',
+      wakeToggle: 'استمع: Hey FindIt',
+      wakeOn: 'أستمع إلى "Hey FindIt"',
+      wakeOff: 'كلمة التنبيه متوقفة',
+      wakeHeard: 'أنا أسمع',
+      wakeBlocked: 'هذا المتصفح لا يستطيع الاستماع لكلمة التنبيه. استخدم زر الميكروفون.',
+      shortcut: 'اضغط / لفتح اللوحة و Esc لإغلاقها.',
       noVoice: 'لا يوجد صوت في هذا المتصفح، لذا ستظهر الردود كنص فقط.',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
@@ -198,6 +219,11 @@
   var micStream = null;
   var meterTimer = null;
   var turn = 0;
+  var wakeToggle = null;
+  var shortcutEl = null;
+  var wakeOn = false;
+  var wakeRec = null;
+  var wakeBusy = false;
   var lastHeard = '';
   var heardSomething = false;
   var errored = false;
@@ -249,6 +275,10 @@
       '.voice-panel .ask button:focus{outline:2px solid #60a5fa;outline-offset:1px}',
       '.voice-btn:focus-visible,.voice-panel button:focus-visible,.voice-panel input:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
       '.voice-panel .mic-state{margin:2px 0 6px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}',
+      '.voice-panel .wake{display:flex;align-items:center;gap:8px;margin:4px 0 2px;font-size:12px;cursor:pointer}',
+      '.voice-panel .wake input{width:16px;height:16px;accent-color:#38bdf8}',
+      '.voice-panel .shortcut{margin:2px 0 0;font-size:11px;opacity:.6}',
+      '#assistantDock{display:none!important}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
       '.voice-panel .langs button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#dce8ff;',
@@ -264,7 +294,8 @@
     micBtn.id = 'voiceBtn';
     micBtn.className = 'voice-btn';
     micBtn.type = 'button';
-    micBtn.setAttribute('aria-label', 'Voice assistant');
+    micBtn.setAttribute('aria-label', 'FindIt Assistant');
+    micBtn.setAttribute('title', 'FindIt Assistant');
     micBtn.innerHTML = '<span class="voice-icon" aria-hidden="true">&#127908;</span>';
     document.body.appendChild(micBtn);
 
@@ -289,7 +320,9 @@
         '<input class="ask-input" type="text" autocomplete="off">' +
         '<button class="ask-send" type="button"></button>' +
       '</div>' +
-      '<small class="hint"></small>';
+      '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
+      '<small class="hint"></small>' +
+      '<small class="shortcut"></small>';
     document.body.appendChild(panel);
 
     statusEl = panel.querySelector('.status');
@@ -299,6 +332,9 @@
     retryBtn = panel.querySelector('.retry');
     askInput = panel.querySelector('.ask-input');
     askSend = panel.querySelector('.ask-send');
+    wakeToggle = panel.querySelector('.wake-toggle');
+    shortcutEl = panel.querySelector('.shortcut');
+    wakeToggle.addEventListener('change', function () { setWake(wakeToggle.checked); });
     askSend.addEventListener('click', function () { sendTyped(); });
     askInput.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); sendTyped(); }
@@ -350,6 +386,19 @@
       askSend.textContent = t().send;
       askSend.setAttribute('aria-label', t().send);
     }
+    if (wakeToggle) {
+      var wakeLabel = panel.querySelector('.wake-label');
+      if (wakeLabel) wakeLabel.textContent = t().wakeToggle;
+      wakeToggle.setAttribute('aria-label', t().wakeToggle);
+      wakeToggle.checked = wakeOn;
+    }
+    if (shortcutEl) shortcutEl.textContent = t().shortcut;
+    if (micBtn) {
+      micBtn.setAttribute('aria-label', t().assistant);
+      micBtn.setAttribute('title', t().assistant);
+    }
+    var titleEl = panel.querySelector('.voice-title');
+    if (titleEl) titleEl.textContent = t().assistant;
     setStatus();
   }
 
@@ -508,7 +557,7 @@
 
   function setStatus() {
     if (!stateEl) return;
-    stateEl.textContent = (listening ? t().recording : t().micReady) + ' · ' + (ttsReady ? t().ttsOn : t().ttsOff);
+    stateEl.textContent = (listening ? t().recording : t().micReady) + ' · ' + (ttsReady ? t().ttsOn : t().ttsOff) + ' · ' + (wakeOn ? t().wakeOn : t().wakeOff);
   }
 
   // Replies queue instead of cancelling each other, so a second answer never cuts the
@@ -969,7 +1018,96 @@
     setStatus();
   }
 
+  function openPanel(focus) {
+    if (!panel) return;
+    panel.hidden = false;
+    parkDock();
+    if (focus && askInput) { try { askInput.focus(); } catch (e) { /* not focusable yet */ } }
+  }
+
+  function closePanel() {
+    if (!panel) return;
+    if (listening) stop();
+    panel.hidden = true;
+    parkDock();
+  }
+
+  function wakeHeard() {
+    openPanel(true);
+    show('', '', t().wakeHeard);
+    speak(t().wakeHeard);
+    setTimeout(function () { if (!listening) start(); }, 800);
+  }
+
+  function stopWake() {
+    wakeOn = false;
+    if (wakeRec) {
+      var old = wakeRec;
+      wakeRec = null;
+      old.onend = null;
+      old.onresult = null;
+      old.onerror = null;
+      try { old.stop(); } catch (e) { /* already stopped */ }
+    }
+    setStatus();
+  }
+
+  function startWake() {
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      wakeOn = false;
+      if (wakeToggle) wakeToggle.checked = false;
+      show('', '', t().wakeBlocked);
+      setStatus();
+      return;
+    }
+    wakeOn = true;
+    var rec = new Recognition();
+    wakeRec = rec;
+    rec.lang = LANG_TAGS[LANG];
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = function (event) {
+      var said = '';
+      for (var i = event.resultIndex || 0; i < event.results.length; i++) {
+        said += (event.results[i][0] && event.results[i][0].transcript) || '';
+        said += ' ';
+      }
+      var low = said.toLowerCase();
+      if (low.indexOf('hey findit') >= 0 || low.indexOf('hey find it') >= 0 || low.indexOf('هاي فايند') >= 0) {
+        wakeBusy = true;
+        stopWake();
+        wakeHeard();
+        setTimeout(function () { wakeBusy = false; }, 6000);
+      }
+    };
+    rec.onerror = function () { /* onend restarts it */ };
+    rec.onend = function () {
+      if (wakeOn && wakeRec === rec && !wakeBusy) {
+        setTimeout(function () { if (wakeOn && wakeRec === rec) { try { rec.start(); } catch (e) { /* already running */ } } }, 600);
+      }
+    };
+    try { rec.start(); } catch (e) { /* start failed, onend will retry */ }
+    setStatus();
+  }
+
+  function setWake(on) {
+    try { localStorage.setItem('fi-wake', on ? '1' : '0'); } catch (e) { /* private mode */ }
+    if (on) startWake(); else stopWake();
+    if (wakeToggle) wakeToggle.checked = on;
+  }
+
   function mount() {
+    document.addEventListener('keydown', function (e) {
+      var el = e.target || {};
+      var tag = String(el.tagName || '').toLowerCase();
+      var typing = tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+      if (e.key === 'Escape') { closePanel(); return; }
+      if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        openPanel(true);
+      }
+    });
     if (window.speechSynthesis) {
       loadVoices();
       window.speechSynthesis.onvoiceschanged = loadVoices;
@@ -979,7 +1117,7 @@
     relabel();
   }
 
-  window.FindItVoice = { run: run, start: start, stop: stop, execute: execute, mount: mount };
+  window.FindItVoice = { run: run, start: start, stop: stop, execute: execute, mount: mount, openPanel: openPanel, wakeHeard: wakeHeard, setWake: setWake };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount);
