@@ -212,6 +212,38 @@ function parseJson(text) {
  }
 }
 
+
+// The plainest sentences are answered here, without a model round trip. Only exact
+// matches from this short list take the shortcut; anything else goes to the model.
+const FAST = [
+  { action: 'describe_page', words: ['merhaba', 'selam', 'hello', 'hi', 'hey', 'مرحبا', 'السلام عليكم', 'what can you do', 'yardim', 'help'] },
+  { action: 'open_lost', words: ['lost items', 'lost', 'kayip esya', 'kayiplar', 'المفقودات', 'المفقود'] },
+  { action: 'open_found', words: ['found items', 'found', 'bulunan esya', 'bulunanlar', 'الموجودات'] },
+  { action: 'open_my_ads', words: ['my ads', 'ilanlarim', 'إعلاناتي', 'اعلاناتي'] },
+  { action: 'open_home', words: ['home', 'ana sayfa', 'الرئيسية', 'الصفحة الرئيسية'] }
+];
+
+function foldText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .replace(/[?!.,;:"']/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function fastCommand(text) {
+  const said = foldText(text);
+  if (!said || said.split(' ').length > 4) return null;
+  for (let i = 0; i < FAST.length; i++) {
+    const words = FAST[i].words.map(foldText);
+    if (words.indexOf(said) >= 0) return { action: FAST[i].action, params: {} };
+  }
+  return null;
+}
+
 async function askGemini(key, text, lang) {
   // One fast model, one fallback, and no thinking: thinking time was the largest
   // part of every answer.
@@ -237,10 +269,8 @@ const prompt =
  'he replies with one word such as "lost", "found", "yes" or "no", read it as that choice.\n' +
  'He is speaking ' + lang + ' now.\n' +
  'Sentence: ' + JSON.stringify(text);
-   const gen = { maxOutputTokens: 200, responseMimeType: 'application/json', temperature: 0 };
-  const bodies = [
-    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, gen) }),
-    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen })
+   const bodies = [
+    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 200, responseMimeType: 'application/json', temperature: 0 } })
   ];
   for (let i = 0; i < models.length; i++) {
     if (i > 0) await new Promise(function (r) { setTimeout(r, 300); });
@@ -387,7 +417,8 @@ module.exports = async function voiceRoute(route, req, res, db, ctx) {
  json(res, 200, { action: 'unknown', params: {}, heard: '' });
  return true;
  }
- const result = await runCommand(key, heard, lang);
+ const quick = fastCommand(heard);
+ const result = quick || await runCommand(key, heard, lang);
  json(res, 200, { action: result.action, params: result.params, heard: heard });
  return true;
  }
@@ -397,7 +428,8 @@ module.exports = async function voiceRoute(route, req, res, db, ctx) {
  json(res, 400, { error: 'Say a command first.' });
  return true;
  }
- const result = await runCommand(key, text, lang);
+ const quick = fastCommand(text);
+ const result = quick || await runCommand(key, text, lang);
  json(res, 200, { action: result.action, params: result.params, heard: text });
  return true;
 };
