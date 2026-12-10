@@ -364,7 +364,7 @@
     panel.innerHTML =
       '<button class="close" type="button" aria-label="Close">&times;</button>' +
       '<div class="langs">' +
-        '<button type="button" data-lang="ar" title="العربية" aria-label="العربية">A</button>' +
+        '<button type="button" data-lang="ar" title="العربية" aria-label="العربية">ع</button>' +
         '<button type="button" data-lang="tr" title="Türkçe" aria-label="Türkçe">Tü</button>' +
         '<button type="button" data-lang="en" title="English" aria-label="English">E</button>' +
       '</div>' +
