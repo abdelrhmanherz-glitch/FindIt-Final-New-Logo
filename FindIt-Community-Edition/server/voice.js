@@ -286,6 +286,7 @@ async function runCommand(key, text, lang) {
 // Speech recognition in the browser is unreliable on some machines, so the page can send
 // the recorded audio here instead. Gemini reads it and we run the same command pipeline.
 async function transcribe(key, base64, mime) {
+ // The fast model answers first; the second one only runs if the first fails.
  const models = [
  process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
  process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
@@ -293,14 +294,15 @@ async function transcribe(key, base64, mime) {
  const prompt =
  'Transcribe this recording exactly as it was spoken. It is a command for a campus ' +
  'lost-and-found website and may be Turkish, Arabic, English or a mix. Reply with the ' +
- 'transcript only, no quotes and no commentary. If there is no speech, reply with nothing.';
+ 'transcript only, no quotes and no commentary. If the recording has no clear speech, ' +
+ 'is silence or noise, reply with exactly NONE and nothing else.';
  const payload = JSON.stringify({
  contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
  generationConfig: { maxOutputTokens: 200, temperature: 0 }
  });
  for (let i = 0; i < models.length; i++) {
  const controller = new AbortController();
- const timer = setTimeout(function () { controller.abort(); }, 12000);
+ const timer = setTimeout(function () { controller.abort(); }, 8000);
  try {
  const response = await fetch(
  'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
@@ -317,7 +319,10 @@ async function transcribe(key, base64, mime) {
  continue;
  }
  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
- return clean(parts.map(function (p) { return p.text || ''; }).join(' '), 200);
+ const said = clean(parts.map(function (p) { return p.text || ''; }).join(' '), 200);
+ // The model answers NONE for silence, so a quiet recording never turns into a made-up command.
+ if (!said || /^none\.?$/i.test(said)) return '';
+ return said;
  } catch (e) {
  // try the next model
  } finally {
