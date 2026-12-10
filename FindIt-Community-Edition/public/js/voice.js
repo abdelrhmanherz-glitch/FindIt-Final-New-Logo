@@ -225,6 +225,7 @@
     });
     panel.querySelector('.close').addEventListener('click', function () {
       panel.hidden = true;
+      parkDock();
     });
     Array.prototype.slice.call(panel.querySelectorAll('.langs button')).forEach(function (b) {
       b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
@@ -252,6 +253,22 @@
     panel.querySelector('.hint').textContent = t().hint;
   }
 
+  function parkDock() {
+    var dock = document.getElementById('assistantDock');
+    if (!dock) return;
+    if (panel.hidden) {
+      if (dock.getAttribute('data-fi-voice-bottom') !== null) {
+        dock.style.removeProperty('bottom');
+        dock.removeAttribute('data-fi-voice-bottom');
+      }
+      return;
+    }
+    dock.setAttribute('data-fi-voice-bottom', '1');
+    var rect = panel.getBoundingClientRect();
+    var clear = Math.round(window.innerHeight - rect.top + 12);
+    dock.style.setProperty('bottom', clear + 'px', 'important');
+  }
+
   function show(status, heard, reply) {
     panel.hidden = false;
     if (status !== undefined) statusEl.textContent = status;
@@ -261,6 +278,7 @@
       retryBtn.hidden = !(lastHeard && !listening);
       retryBtn.textContent = t().retry;
     }
+    parkDock();
   }
 
   function speak(text) {
@@ -613,4 +631,3 @@
     setTimeout(relabel, 300);
   });
 })();
-
