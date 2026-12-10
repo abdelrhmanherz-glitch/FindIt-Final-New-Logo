@@ -296,11 +296,15 @@ async function transcribe(key, base64, mime) {
  'lost-and-found website and may be Turkish, Arabic, English or a mix. Reply with the ' +
  'transcript only, no quotes and no commentary. If the recording has no clear speech, ' +
  'is silence or noise, reply with exactly NONE and nothing else.';
- const payload = JSON.stringify({
- contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
- generationConfig: { maxOutputTokens: 200, temperature: 0 }
- });
+ const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }];
+ // Thinking is what made transcription slow; ask for none, and fall back to a
+ // plain request if this model rejects that option.
+ const bodies = [
+ JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 200, temperature: 0, thinkingConfig: { thinkingBudget: 0 } } }),
+ JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 200, temperature: 0 } })
+ ];
  for (let i = 0; i < models.length; i++) {
+ for (let v = 0; v < bodies.length; v++) {
  const controller = new AbortController();
  const timer = setTimeout(function () { controller.abort(); }, 8000);
  try {
@@ -310,11 +314,12 @@ async function transcribe(key, base64, mime) {
  method: 'POST',
  signal: controller.signal,
  headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
- body: payload
+ body: bodies[v]
  }
  );
  const data = await response.json().catch(function () { return {}; });
  if (!response.ok) {
+ if (response.status === 400 && v === 0) continue;
  if ([400, 401, 403].indexOf(response.status) >= 0) return '';
  continue;
  }
@@ -327,6 +332,7 @@ async function transcribe(key, base64, mime) {
  // try the next model
  } finally {
  clearTimeout(timer);
+ }
  }
  }
  return '';
