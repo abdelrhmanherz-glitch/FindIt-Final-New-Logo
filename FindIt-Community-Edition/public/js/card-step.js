@@ -4,6 +4,20 @@
 (function () {
   'use strict';
 
+  // Keep the floating assistant off the signup modal: while the auth form is
+  // open the dock parks at the bottom centre, clear of the corner buttons, so
+  // it can never cover a button on the card step.
+  var FIT = 'body:has(#authForm) .overlay{padding-bottom:84px}' +
+    'body:has(#authForm) .modal{max-height:calc(100dvh - 128px)}' +
+    'body:has(#authForm) .assistant-dock{inset:auto auto 14px 50%!important;transform:translateX(-50%)!important}';
+  (function fitAssistant() {
+    if (document.getElementById('fi-auth-fit')) return;
+    var s = document.createElement('style');
+    s.id = 'fi-auth-fit';
+    s.textContent = FIT;
+    (document.head || document.documentElement).appendChild(s);
+  })();
+
   var TX = {
     en: {
       title: 'Student card',
