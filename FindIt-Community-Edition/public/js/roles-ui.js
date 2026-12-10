@@ -28,7 +28,7 @@ form.parentNode.insertBefore(v,form.nextSibling);
 v.querySelector('#fiVE').value=email;
 var m=v.querySelector('.fi-vm');if(notice)m.textContent=notice;
 v.querySelector('#fiVX').addEventListener('click',function(e){e.preventDefault();v.remove();form.style.display=''});
-v.querySelector('#fiVB').addEventListener('click',function(){m.textContent='';post('verify',{email:email,code:v.querySelector('#fiVC').value}).then(function(j){sessionStorage.setItem('fi-token',j.token);location.reload()}).catch(function(j){m.textContent=msg(j)})})}
+v.querySelector('#fiVB').addEventListener('click',function(){m.textContent='';post('verify',{email:email,code:v.querySelector('#fiVC').value}).then(function(j){sessionStorage.setItem('fi-token',j.token);uploadPendingPhoto(j.token)}).catch(function(j){m.textContent=msg(j)})})}
 function forgotView(form,email,startStep,notice){
 var t=TX[L()];form.style.display='none';
 var v=document.createElement('div');v.className='fi-forgot';
@@ -44,15 +44,24 @@ if(step===1){post('forgot',{email:email}).then(function(j){m.textContent=msg(j);
 else{post('reset',{email:email,code:v.querySelector('#fiFC').value,password:v.querySelector('#fiFP').value}).then(function(){m.textContent=t.done;b.style.display='none'}).catch(function(j){m.textContent=msg(j)})}})}
 function scan(){var f=document.getElementById('authForm');if(f)upgrade(f)}
 new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+function uploadPendingPhoto(token){
+var ph=null;try{ph=sessionStorage.getItem('fi-pending-photo')}catch(e){}
+if(!ph){location.reload();return}
+fetch('/api/me/photo',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({photo:ph})}).catch(function(){}).then(function(){try{sessionStorage.removeItem('fi-pending-photo')}catch(e){};location.reload()})}
+function send(form,mode,d,box,cardToken){
+if(cardToken)d.cardToken=cardToken;
+fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
+if(x.ok&&x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}
+if(!x.ok){if(x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}if(x.j.reset){forgotView(form,d.email||'',2,(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}box.textContent=(L()==='tr'&&x.j.error_tr)?x.j.error_tr:(x.j.error||TX[L()].fail);return}
+sessionStorage.setItem('fi-token',x.j.token);uploadPendingPhoto(x.j.token)}).catch(function(){box.textContent=TX[L()].fail})}
 window.addEventListener('submit',function(e){
 var form=e.target;if(!form||form.id!=='authForm'||!form.querySelector('[name=kind]'))return;
 e.preventDefault();e.stopImmediatePropagation();
 var d={};new FormData(form).forEach(function(v,k){d[k]=v});
 var mode=form.dataset.mode==='register'?'register':'login';
-var box=form.querySelector('.fi-role-err');box.textContent='';if(mode==='register'&&d.kind==='student'&&!/^2[0-9]{8}$/.test(String(d.studentNo||'').trim())){box.textContent=TX[L()].snoRule;return}
-fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
-if(x.ok&&x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}
-if(!x.ok){if(x.j.needsVerification){verifyView(form,d.email||'',(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}if(x.j.reset){forgotView(form,d.email||'',2,(L()==='tr'&&x.j.error_tr)?x.j.error_tr:x.j.error);return}box.textContent=(L()==='tr'&&x.j.error_tr)?x.j.error_tr:(x.j.error||TX[L()].fail);return}
-sessionStorage.setItem('fi-token',x.j.token);location.reload()}).catch(function(){box.textContent=TX[L()].fail})
+var box=form.querySelector('.fi-role-err');box.textContent='';
+if(mode==='register'&&d.kind==='student'&&!/^2[0-9]{8}$/.test(String(d.studentNo||'').trim())){box.textContent=TX[L()].snoRule;return}
+if(mode==='register'&&d.kind==='student'&&window.fiCardStep){window.fiCardStep(form,d,box,send);return}
+send(form,mode,d,box,null)
 },true);
 })();
