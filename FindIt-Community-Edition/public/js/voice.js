@@ -815,10 +815,15 @@
     // previous turn's audio can never be uploaded again.
     var chunks = [];
     var recorder = null;
+    var startedRec = false;
+    function beginRecording() {
+      if (startedRec || !recorder) return;
+      startedRec = true;
+      try { recorder.start(); } catch (e) { startedRec = false; }
+    }
     try {
       recorder = new MediaRecorder(stream);
       recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-      recorder.start();
     } catch (e) {
       recorder = null;
     }
@@ -878,7 +883,7 @@
           if (v > peak) peak = v;
         }
         var now = Date.now();
-        if (peak > 4) { spoke = true; quietSince = 0; }
+        if (peak > 4) { spoke = true; quietSince = 0; beginRecording(); }
         else if (spoke && !quietSince) { quietSince = now; }
         if (spoke && quietSince && now - quietSince > 1000) finish();
         else if (!spoke && now - startedAt > 5000) finish();
@@ -886,8 +891,11 @@
       }, 100);
     } else {
       // No level meter available: record a fixed window instead of hanging.
+      beginRecording();
       meterTimer = setTimeout(finish, 6000);
     }
+    // If the level never rises we still keep the audio, just without the lead-in.
+    setTimeout(beginRecording, 1500);
 
     var finishing = false;
     function finish() {
@@ -924,7 +932,7 @@
         }
         uploadAudio(blob, myTurn);
       };
-      if (recorder && recorder.state !== 'inactive') {
+      if (recorder && startedRec && recorder.state !== 'inactive') {
         recorder.onstop = done;
         try { recorder.stop(); } catch (e) { done(); }
       } else {
