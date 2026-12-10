@@ -295,6 +295,10 @@
       '.voice-panel .ask button:focus{outline:2px solid #60a5fa;outline-offset:1px}',
       '.voice-btn:focus-visible,.voice-panel button:focus-visible,.voice-panel input:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}',
       '.voice-panel .mic-state{margin:2px 0 6px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}',
+      '.voice-panel .langs{display:flex;gap:4px;margin:0 6px 0 auto;padding:0}',
+      '.voice-panel .langs button{padding:2px 8px;font-size:11px;line-height:1.4;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}',
+      '.voice-panel .langs button.on{background:#38bdf8;color:#062033;border-color:#38bdf8;font-weight:700}',
+      '.chat-header .langs{display:flex;gap:4px;margin:0 8px 0 auto}',
       '.voice-panel .wake{display:flex;align-items:center;gap:8px;margin:4px 0 2px;font-size:12px;cursor:pointer}',
       '.voice-panel .wake input{width:16px;height:16px;accent-color:#38bdf8}',
       '.voice-panel .shortcut{margin:2px 0 0;font-size:11px;opacity:.6}',
@@ -331,9 +335,9 @@
     panel.innerHTML =
       '<button class="close" type="button" aria-label="Close">&times;</button>' +
       '<div class="langs">' +
-        '<button type="button" data-lang="tr">Türkçe</button>' +
-        '<button type="button" data-lang="en">English</button>' +
-        '<button type="button" data-lang="ar">العربية</button>' +
+        '<button type="button" data-lang="tr" title="Türkçe" aria-label="Türkçe">T</button>' +
+        '<button type="button" data-lang="en" title="English" aria-label="English">E</button>' +
+        '<button type="button" data-lang="ar" title="العربية" aria-label="العربية">A</button>' +
       '</div>' +
       '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
       '<p class="status"></p>' +
@@ -1092,6 +1096,13 @@
   function embedPanel() {
     var win = document.getElementById('chatWindow');
     if (!win || !panel) return;
+    var header = win.querySelector('.chat-header');
+    var langs = panel.querySelector('.langs');
+    if (header && langs && langs.parentElement !== header) {
+      var closeBtn = header.querySelector('#chatClose');
+      if (closeBtn) header.insertBefore(langs, closeBtn);
+      else header.appendChild(langs);
+    }
     var form = win.querySelector('form');
     if (form && panelMic && panelMic.parentElement !== form) {
       var sendBtn = form.querySelector('button[type=submit]') || form.querySelector('button');
