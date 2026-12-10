@@ -240,7 +240,9 @@
   var wakeToggle = null;
   var shortcutEl = null;
   var wakeOn = true;
-  var wakeNote = '';
+  // What he asked for (kept), separate from whether the browser is listening right now.
+  var wakeWanted = true;
+  var wakeNoteKey = '';
   var wakeRec = null;
   var wakeBusy = false;
   var wakeErrors = 0;
@@ -433,7 +435,7 @@
     micBtn.title = labels.mic;
     micBtn.setAttribute('aria-label', labels.title);
     var wakeHintEl = panel.querySelector('.wake-hint');
-    if (wakeHintEl) wakeHintEl.textContent = wakeNote || labels.wakeHint;
+    if (wakeHintEl) wakeHintEl.textContent = (wakeNoteKey && labels[wakeNoteKey]) || labels.wakeHint;
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', labels.close);
     if (askInput) askInput.setAttribute('aria-label', labels.ask);
@@ -441,7 +443,7 @@
       var wakeLabel = panel.querySelector('.wake-label');
       if (wakeLabel) wakeLabel.textContent = labels.wakeToggle;
       wakeToggle.setAttribute('aria-label', labels.wakeToggle);
-      wakeToggle.checked = wakeOn;
+      wakeToggle.checked = wakeWanted;
     }
     if (shortcutEl) shortcutEl.textContent = labels.shortcut;
     if (panelMic) {
@@ -1234,15 +1236,15 @@
       // quietly switching his choice off.
       wakeOn = false;
       wakeNeedsGesture = false;
-      wakeNote = t().wakeBlocked;
-      if (wakeToggle) wakeToggle.checked = true;
+      wakeNoteKey = 'wakeBlocked';
+      if (wakeToggle) wakeToggle.checked = wakeWanted;
       show('', '', '');
       relabel();
       setStatus();
       return;
     }
     wakeOn = true;
-    if (wakeNote) { wakeNote = ''; relabel(); }
+    if (wakeNoteKey) { wakeNoteKey = ''; relabel(); }
     var rec = new Recognition();
     wakeRec = rec;
     rec.lang = LANG_TAGS[LANG];
@@ -1272,8 +1274,8 @@
         // Keep his choice: the toggle stays on and the listener retries on the next tap.
         wakeNeedsGesture = true;
         wakeOn = false;
-        wakeNote = why === 'not-allowed' || why === 'service-not-allowed' ? t().blocked : t().wakeTap;
-        if (wakeToggle) wakeToggle.checked = true;
+        wakeNoteKey = why === 'not-allowed' || why === 'service-not-allowed' ? 'blocked' : 'wakeTap';
+        if (wakeToggle) wakeToggle.checked = wakeWanted;
         show('', '', '');
         relabel();
         setStatus();
@@ -1289,8 +1291,10 @@
   }
 
   function setWake(on) {
+    wakeWanted = on;
     try { localStorage.setItem('fi-wake2', on ? '1' : '0'); } catch (e) { /* private mode */ }
-    if (on) { wakeNote = ''; startWake(); } else { wakeNote = ''; stopWake(); }
+    wakeNoteKey = '';
+    if (on) startWake(); else stopWake();
     if (wakeToggle) wakeToggle.checked = on;
     relabel();
   }
@@ -1309,11 +1313,10 @@
     });
     embedPanel();
     // On by default, and it stays on until he turns it off himself.
-    if (localStorage.getItem('fi-wake2') !== '0') {
-      wakeOn = true;
-      if (wakeToggle) wakeToggle.checked = true;
-      startWake();
-    }
+    wakeWanted = localStorage.getItem('fi-wake2') !== '0';
+    wakeOn = wakeWanted;
+    if (wakeToggle) wakeToggle.checked = wakeWanted;
+    if (wakeWanted) startWake();
     clearInterval(embedTimer);
     embedTimer = setInterval(embedPanel, 1500);
     if (window.speechSynthesis) {
