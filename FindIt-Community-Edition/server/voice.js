@@ -270,8 +270,65 @@ async function askGemini(key, text, lang) {
  return null;
 }
 
+async function runCommand(key, text, lang) {
+ let answer = await askGemini(key, text, lang);
+ if (!answer || !answer.action || !ACTIONS[answer.action]) {
+ answer = await askGemini(key, text, lang);
+ }
+ if (!answer || !answer.action || !ACTIONS[answer.action]) {
+ return { action: 'unknown', params: {} };
+ }
+ const params = readParams(answer.action, answer.params);
+ if (!params) return { action: 'unknown', params: {} };
+ return { action: answer.action, params: params };
+}
+
+// Speech recognition in the browser is unreliable on some machines, so the page can send
+// the recorded audio here instead. Gemini reads it and we run the same command pipeline.
+async function transcribe(key, base64, mime) {
+ const models = [
+ process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+ process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
+ ];
+ const prompt =
+ 'Transcribe this recording exactly as it was spoken. It is a command for a campus ' +
+ 'lost-and-found website and may be Turkish, Arabic, English or a mix. Reply with the ' +
+ 'transcript only, no quotes and no commentary. If there is no speech, reply with nothing.';
+ const payload = JSON.stringify({
+ contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
+ generationConfig: { maxOutputTokens: 200, temperature: 0 }
+ });
+ for (let i = 0; i < models.length; i++) {
+ const controller = new AbortController();
+ const timer = setTimeout(function () { controller.abort(); }, 12000);
+ try {
+ const response = await fetch(
+ 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
+ {
+ method: 'POST',
+ signal: controller.signal,
+ headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+ body: payload
+ }
+ );
+ const data = await response.json().catch(function () { return {}; });
+ if (!response.ok) {
+ if ([400, 401, 403].indexOf(response.status) >= 0) return '';
+ continue;
+ }
+ const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+ return clean(parts.map(function (p) { return p.text || ''; }).join(' '), 200);
+ } catch (e) {
+ // try the next model
+ } finally {
+ clearTimeout(timer);
+ }
+ }
+ return '';
+}
+
 module.exports = async function voiceRoute(route, req, res, db, ctx) {
- if (route !== '/api/ai/voice' || req.method !== 'POST') return false;
+ if ((route !== '/api/ai/voice' && route !== '/api/ai/voice/audio') || req.method !== 'POST') return false;
  const json = ctx.json;
  const body = ctx.body;
  const auth = require('./auth');
@@ -294,30 +351,35 @@ module.exports = async function voiceRoute(route, req, res, db, ctx) {
  }
 
  const b = await body(req);
- const text = clean(b.text, 200);
  const lang = ['en', 'tr', 'ar'].indexOf(String(b.lang)) >= 0 ? String(b.lang) : 'en';
+
+ if (route === '/api/ai/voice/audio') {
+ const audio = String(b.audio || '');
+ const mime = clean(b.mime, 60) || 'audio/webm';
+ if (audio.length < 100) {
+ json(res, 400, { error: 'Send a recording first.' });
+ return true;
+ }
+ if (audio.length > 700000) {
+ json(res, 413, { error: 'That recording is too long. Keep it under ten seconds.' });
+ return true;
+ }
+ const heard = await transcribe(key, audio, mime);
+ if (!heard || heard.length < 2) {
+ json(res, 200, { action: 'unknown', params: {}, heard: '' });
+ return true;
+ }
+ const result = await runCommand(key, heard, lang);
+ json(res, 200, { action: result.action, params: result.params, heard: heard });
+ return true;
+ }
+
+ const text = clean(b.text, 200);
  if (text.length < 2) {
  json(res, 400, { error: 'Say a command first.' });
  return true;
  }
-
- let answer = await askGemini(key, text, lang);
- if (!answer || !answer.action || !ACTIONS[answer.action]) {
- // Gemini sometimes returns nothing on the first try, so ask once more before
- // telling him we did not understand.
- answer = await askGemini(key, text, lang);
- }
- if (!answer || !answer.action || !ACTIONS[answer.action]) {
- json(res, 200, { action: 'unknown', params: {}, heard: text });
- return true;
- }
-
- const params = readParams(answer.action, answer.params);
- if (!params) {
- json(res, 200, { action: 'unknown', params: {}, heard: text });
- return true;
- }
-
- json(res, 200, { action: answer.action, params: params, heard: text });
+ const result = await runCommand(key, text, lang);
+ json(res, 200, { action: result.action, params: result.params, heard: text });
  return true;
 };
