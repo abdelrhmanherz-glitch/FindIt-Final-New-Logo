@@ -104,7 +104,7 @@
     const root = document.getElementById('modalRoot');
     const item = window.__fiItem;
     if (!root || !item || !item.id) return;
-    const card = root.firstElementChild;
+    const card = root.querySelector('.modal, [role="dialog"], .sheet') || root.firstElementChild;
     if (!card || root.querySelector('#fi-share')) return;
     style();
     card.appendChild(bar(item));
