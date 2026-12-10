@@ -55,6 +55,7 @@
       micStop: 'Stop',
       didNotCatch: 'I did not catch that. Try again, or type the command below.',
       wakeTap: 'Tap the mic once so the browser lets the assistant listen.',
+      wakePending: 'wake word waiting for the mic',
       noVoice: 'This browser has no voice to speak with, so the answers are text only.',
       hint: 'Try: open lost items, search for umbrella, open my ads',
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
@@ -123,6 +124,7 @@
       micStop: 'Durdur',
       didNotCatch: 'Anlayamadım. Tekrar dene veya komutu aşağıya yaz.',
       wakeTap: 'Tarayıcının dinlemesine izin vermek için mikrofona bir kez dokun.',
+      wakePending: 'uyandırma sözcüğü mikrofonu bekliyor',
       noVoice: 'Bu tarayıcıda konuşacak bir ses yok, yanıtlar sadece yazı olarak görünecek.',
       hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
@@ -191,6 +193,7 @@
       micStop: 'توقف',
       didNotCatch: 'لم أفهم. حاول مرة أخرى أو اكتب الأمر أدناه.',
       wakeTap: 'اضغط الميكروفون مرة واحدة ليسمح المتصفح بالاستماع.',
+      wakePending: 'كلمة التنبيه بانتظار الميكروفون',
       noVoice: 'لا يوجد صوت في هذا المتصفح، لذا ستظهر الردود كنص فقط.',
       hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
@@ -586,7 +589,7 @@
 
   function setStatus() {
     if (!stateEl) return;
-    stateEl.textContent = (listening ? t().recording : t().micReady) + ' · ' + (ttsReady ? t().ttsOn : t().ttsOff) + ' · ' + (wakeOn ? t().wakeOn : t().wakeOff);
+    stateEl.textContent = (listening ? t().recording : t().micReady) + ' · ' + (ttsReady ? t().ttsOn : t().ttsOff) + ' · ' + (wakeOn ? t().wakeOn : (wakeNeedsGesture ? t().wakePending : t().wakeOff));
   }
 
   // Replies queue instead of cancelling each other, so a second answer never cuts the
