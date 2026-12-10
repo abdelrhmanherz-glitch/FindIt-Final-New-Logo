@@ -1,0 +1,402 @@
+// FindIt voice assistant.
+// He taps the mic, speaks, the site does the thing and answers him aloud.
+// The sentence goes to /api/ai/voice, which may only answer with one command from
+// a fixed list. This file runs the real site controls for that command and reads
+// the real counts off the page before it speaks.
+
+(function () {
+  'use strict';
+
+  var LANG_TAGS = { en: 'en-US', tr: 'tr-TR', ar: 'ar-EG' };
+
+  var TEXT = {
+    en: {
+      title: 'Voice assistant',
+      mic: 'Speak',
+      listening: 'Listening...',
+      thinking: 'Working on it...',
+      heard: 'I heard',
+      hint: 'Try: open lost items, search for umbrella, open my ads',
+      noSpeech: 'This browser cannot listen. Use the search box instead.',
+      blocked: 'The microphone is blocked. Allow it in your browser, or use the search box.',
+      nothing: 'I did not catch that. Say: open lost items, search for umbrella, open my ads.',
+      offline: 'The voice assistant is not available right now. Use the search box.',
+      home: 'I am on the home page.',
+      myAds: 'These are your own ads.',
+      matching: 'I opened the matching tool for the first result.',
+      noMatch: 'There is no result to match yet. Try a search first.',
+      stopped: 'Stopped listening.',
+      more: 'Showing more results.',
+      all: 'That is the end of the list.',
+      list: function (kind, n) { return 'I am in the ' + kind + ' list now. ' + n + ' ads.'; },
+      search: function (q, n) { return 'I searched for ' + q + ' and found ' + n + ' ads. Anything else?'; },
+      category: function (c, n) { return 'I filtered by ' + c + '. ' + n + ' ads.'; },
+      result: function (n, title, place) { return 'Result ' + n + ' is ' + title + ', ' + place + '.'; },
+      noResult: function (n) { return 'There is no result ' + n + ' in this list.'; }
+    },
+    tr: {
+      title: 'Sesli asistan',
+      mic: 'Konuş',
+      listening: 'Dinliyorum...',
+      thinking: 'Bakıyorum...',
+      heard: 'Duyduğum',
+      hint: 'Dene: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç',
+      noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
+      blocked: 'Mikrofon kapalı. Tarayıcıdan izin ver veya arama kutusunu kullan.',
+      nothing: 'Anlayamadım. Şöyle söyle: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç.',
+      offline: 'Sesli asistan şu an çalışmıyor. Arama kutusunu kullan.',
+      home: 'Ana sayfadayım.',
+      myAds: 'Bunlar senin ilanların.',
+      matching: 'İlk sonuç için eşleştirme aracını açtım.',
+      noMatch: 'Henüz eşleştirilecek sonuç yok. Önce bir arama yap.',
+      stopped: 'Dinlemeyi bıraktım.',
+      more: 'Daha fazla sonuç gösteriyorum.',
+      all: 'Listenin sonundayız.',
+      list: function (kind, n) { return 'Şimdi ' + kind + ' listesindeyim. ' + n + ' ilan var.'; },
+      search: function (q, n) { return q + ' için aradım, ' + n + ' ilan buldum. Başka bir şey?' ; },
+      category: function (c, n) { return c + ' kategorisine göre filtreledim. ' + n + ' ilan.'; },
+      result: function (n, title, place) { return n + '. sonuç: ' + title + ', ' + place + '.'; },
+      noResult: function (n) { return 'Bu listede ' + n + '. sonuç yok.'; }
+    },
+    ar: {
+      title: 'المساعد الصوتي',
+      mic: 'تحدث',
+      listening: 'أستمع...',
+      thinking: 'لحظة...',
+      heard: 'سمعت',
+      hint: 'جرب: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي',
+      noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
+      blocked: 'الميكروفون محظور. اسمح به من المتصفح أو استخدم مربع البحث.',
+      nothing: 'لم أفهم. قل: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي.',
+      offline: 'المساعد الصوتي غير متاح الآن. استخدم مربع البحث.',
+      home: 'أنا في الصفحة الرئيسية.',
+      myAds: 'هذه إعلاناتك.',
+      matching: 'فتحت أداة المطابقة لأول نتيجة.',
+      noMatch: 'لا توجد نتيجة للمطابقة بعد. ابحث أولاً.',
+      stopped: 'أوقفت الاستماع.',
+      more: 'أعرض المزيد من النتائج.',
+      all: 'هذه نهاية القائمة.',
+      list: function (kind, n) { return 'أنا الآن في قائمة ' + kind + '. ' + n + ' إعلان.'; },
+      search: function (q, n) { return 'بحثت عن ' + q + ' ووجدت ' + n + ' إعلان. أي شيء آخر؟'; },
+      category: function (c, n) { return 'رشحت حسب ' + c + '. ' + n + ' إعلان.'; },
+      result: function (n, title, place) { return 'النتيجة ' + n + ' هي ' + title + '، ' + place + '.'; },
+      noResult: function (n) { return 'لا توجد نتيجة رقم ' + n + ' في هذه القائمة.'; }
+    }
+  };
+
+  var WORDS = {
+    en: { lost: 'lost items', found: 'found items' },
+    tr: { lost: 'kayıp eşya', found: 'bulunan eşya' },
+    ar: { lost: 'المفقودات', found: 'الموجودات' }
+  };
+
+  var LANG = 'en';
+  var panel, micBtn, heardEl, replyEl, statusEl;
+  var recognition = null;
+  var listening = false;
+
+  function siteLang() {
+    var saved = localStorage.getItem('fi-lang') || 'en';
+    return TEXT[saved] ? saved : 'en';
+  }
+
+  function t() {
+    return TEXT[LANG];
+  }
+
+  function wait(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function buildUi() {
+    var style = document.createElement('style');
+    style.textContent = [
+      '.voice-btn{position:fixed;left:24px;bottom:24px;z-index:60;display:flex;align-items:center;gap:8px;',
+      'padding:12px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.22);cursor:pointer;',
+      'background:linear-gradient(140deg,#1d4ed8,#0ea5e9);color:#fff;font-weight:600;font-size:14px;',
+      'box-shadow:0 12px 30px rgba(8,20,50,.35)}',
+      '.voice-btn:hover{transform:translateY(-1px)}',
+      '.voice-btn.live{background:linear-gradient(140deg,#dc2626,#f97316)}',
+      '.voice-panel{position:fixed;left:24px;bottom:92px;z-index:61;width:min(360px,calc(100vw - 32px));',
+      'padding:16px 18px;border-radius:16px;background:rgba(12,22,40,.96);color:#eaf1ff;',
+      'border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 40px rgba(4,10,24,.45);font-size:14px;line-height:1.45}',
+      '.voice-panel h4{margin:0 0 6px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}',
+      '.voice-panel p{margin:0 0 6px}',
+      '.voice-panel .heard{font-weight:600}',
+      '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
+      '.voice-panel .close{position:absolute;top:8px;right:10px;background:none;border:0;color:#cfe0ff;',
+      'font-size:18px;cursor:pointer;line-height:1}',
+      '@media(max-width:640px){.voice-btn{left:12px;bottom:76px;padding:11px 16px}.voice-panel{left:12px;bottom:138px}}'
+    ].join('');
+    document.head.appendChild(style);
+
+    micBtn = document.createElement('button');
+    micBtn.id = 'voiceBtn';
+    micBtn.className = 'voice-btn';
+    micBtn.type = 'button';
+    micBtn.setAttribute('aria-label', 'Voice assistant');
+    micBtn.innerHTML = '<span aria-hidden="true">&#127908;</span><span class="voice-label"></span>';
+    document.body.appendChild(micBtn);
+
+    panel = document.createElement('div');
+    panel.id = 'voicePanel';
+    panel.className = 'voice-panel';
+    panel.hidden = true;
+    panel.innerHTML =
+      '<button class="close" type="button" aria-label="Close">&times;</button>' +
+      '<h4 class="voice-title"></h4>' +
+      '<p class="status"></p>' +
+      '<p class="heard"></p>' +
+      '<p class="reply"></p>' +
+      '<small class="hint"></small>';
+    document.body.appendChild(panel);
+
+    statusEl = panel.querySelector('.status');
+    heardEl = panel.querySelector('.heard');
+    replyEl = panel.querySelector('.reply');
+
+    micBtn.addEventListener('click', function () {
+      if (listening) stop();
+      else start();
+    });
+    panel.querySelector('.close').addEventListener('click', function () {
+      panel.hidden = true;
+    });
+    relabel();
+  }
+
+  function relabel() {
+    if (!micBtn) return;
+    LANG = siteLang();
+    micBtn.querySelector('.voice-label').textContent = t().mic;
+    micBtn.setAttribute('aria-label', t().title);
+    panel.querySelector('.voice-title').textContent = t().title;
+    panel.querySelector('.hint').textContent = t().hint;
+  }
+
+  function show(status, heard, reply) {
+    panel.hidden = false;
+    if (status !== undefined) statusEl.textContent = status;
+    if (heard !== undefined) heardEl.textContent = heard ? t().heard + ': "' + heard + '"' : '';
+    if (reply !== undefined) replyEl.textContent = reply;
+  }
+
+  function speak(text) {
+    if (!text) return;
+    try {
+      window.speechSynthesis.cancel();
+      var utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = LANG_TAGS[LANG];
+      utterance.rate = 1;
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      // speaking is a nicety; the panel already shows the answer
+    }
+  }
+
+  function answer(text) {
+    replyEl.textContent = text;
+    speak(text);
+    return text;
+  }
+
+  function clickPage(page) {
+    var button = document.querySelector('[data-page="' + page + '"]');
+    if (button) button.click();
+  }
+
+  function setInput(selector, value) {
+    var input = document.querySelector(selector);
+    if (!input) return false;
+    input.focus();
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+
+  function setSelect(selector, value) {
+    var select = document.querySelector(selector);
+    if (!select) return false;
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+
+  function countCards() {
+    return document.querySelectorAll('#results .item-card').length;
+  }
+
+  function cards() {
+    return Array.prototype.slice.call(document.querySelectorAll('#results .item-card'));
+  }
+
+  async function openExplore() {
+    if (!document.querySelector('#results')) {
+      clickPage('explore');
+      await wait(500);
+    }
+  }
+
+  async function execute(action, params) {
+    params = params || {};
+    if (action === 'open_home') {
+      clickPage('home');
+      await wait(400);
+      return answer(t().home);
+    }
+
+    if (action === 'open_lost' || action === 'open_found') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#typeFilter', action === 'open_lost' ? 'lost' : 'found');
+      await wait(500);
+      var kind = action === 'open_lost' ? 'lost' : 'found';
+      return answer(t().list(WORDS[LANG][kind], countCards()));
+    }
+
+    if (action === 'open_my_ads') {
+      clickPage('my');
+      await wait(500);
+      return answer(t().myAds);
+    }
+
+    if (action === 'open_matching') {
+      await openExplore();
+      var matchButton = document.querySelector('#results [data-match]');
+      if (!matchButton) return answer(t().noMatch);
+      matchButton.click();
+      await wait(800);
+      return answer(t().matching);
+    }
+
+    if (action === 'search_name' || action === 'search_colour' || action === 'search_place') {
+      clickPage('explore');
+      await wait(500);
+      setInput('#search', params.q || '');
+      await wait(1500);
+      return answer(t().search(params.q || '', countCards()));
+    }
+
+    if (action === 'filter_category') {
+      clickPage('explore');
+      await wait(500);
+      setSelect('#categoryFilter', params.category);
+      await wait(500);
+      return answer(t().category(params.category, countCards()));
+    }
+
+    if (action === 'open_result') {
+      await openExplore();
+      var list = cards();
+      var index = (params.n || 1) - 1;
+      if (!list.length || !list[index]) return answer(t().noResult(params.n || 1));
+      list[index].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      await wait(500);
+      var titleEl = list[index].querySelector('h3');
+      var placeEl = list[index].querySelector('.item-foot');
+      return answer(t().result(params.n || 1, titleEl ? titleEl.textContent.trim() : '', placeEl ? placeEl.textContent.trim() : ''));
+    }
+
+    if (action === 'next_page') {
+      await openExplore();
+      var total = cards().length;
+      var more = window.scrollY + window.innerHeight + 40 < document.body.scrollHeight;
+      if (more) {
+        window.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: 'smooth' });
+        await wait(600);
+        return answer(t().more + ' ' + total + ' ads in this list.');
+      }
+      return answer(t().all + ' ' + total + ' ads.');
+    }
+
+    if (action === 'stop_listening') {
+      stop();
+      return answer(t().stopped);
+    }
+
+    return answer(t().nothing);
+  }
+
+  async function run(heard) {
+    var text = String(heard || '').trim();
+    if (!text) return;
+    show(t().thinking, text, '');
+    var reply;
+    try {
+      var response = await fetch('/api/ai/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text, lang: LANG })
+      });
+      reply = await response.json();
+    } catch (e) {
+      return answer(t().offline);
+    }
+    if (!response.ok || !reply || !reply.action) return answer(t().offline);
+    statusEl.textContent = '';
+    return execute(reply.action, reply.params || {});
+  }
+
+  function start() {
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      show('', '', t().noSpeech);
+      return;
+    }
+    try {
+      recognition = new Recognition();
+      recognition.lang = LANG_TAGS[LANG];
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onstart = function () {
+        listening = true;
+        micBtn.classList.add('live');
+        show(t().listening, '', '');
+      };
+      recognition.onresult = function (event) {
+        var said = event.results[0][0].transcript;
+        show('', said, t().thinking);
+        run(said);
+      };
+      recognition.onerror = function (event) {
+        listening = false;
+        micBtn.classList.remove('live');
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') show('', '', t().blocked);
+        else if (event.error === 'no-speech') show('', '', t().nothing);
+        else show('', '', t().noSpeech);
+      };
+      recognition.onend = function () {
+        listening = false;
+        micBtn.classList.remove('live');
+      };
+      recognition.start();
+    } catch (e) {
+      show('', '', t().noSpeech);
+    }
+  }
+
+  function stop() {
+    if (recognition) {
+      try { recognition.stop(); } catch (e) { /* already stopped */ }
+    }
+    listening = false;
+    if (micBtn) micBtn.classList.remove('live');
+  }
+
+  function mount() {
+    if (!document.getElementById('voiceBtn')) buildUi();
+    relabel();
+  }
+
+  window.FindItVoice = { run: run, start: start, stop: stop, execute: execute, mount: mount };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mount);
+  } else {
+    mount();
+  }
+
+  document.addEventListener('click', function () {
+    setTimeout(relabel, 300);
+  });
+})();
