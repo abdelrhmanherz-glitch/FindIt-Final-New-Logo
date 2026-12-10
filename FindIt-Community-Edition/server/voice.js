@@ -248,7 +248,12 @@ module.exports = async function voiceRoute(route, req, res, db, ctx) {
     return true;
   }
 
-  const answer = await askGemini(key, text, lang);
+  let answer = await askGemini(key, text, lang);
+  if (!answer || !answer.action || !ACTIONS[answer.action]) {
+    // Gemini sometimes returns nothing on the first try, so ask once more before
+    // telling him we did not understand.
+    answer = await askGemini(key, text, lang);
+  }
   if (!answer || !answer.action || !ACTIONS[answer.action]) {
     json(res, 200, { action: 'unknown', params: {}, heard: text });
     return true;
