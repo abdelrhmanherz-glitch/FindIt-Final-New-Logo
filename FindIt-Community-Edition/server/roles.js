@@ -71,19 +71,25 @@ failsByEmail.delete(pk);
 json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(kind==='admin'){err(json,res,403,'notadmin');return true}
 if(kind!=='student'){err(json,res,400,'kind');return true}
-const name=String(b.name||'').trim();
+const cardRec=b.cardToken?require('./card').peek(String(b.cardToken)):null;
+const typedName=String(b.name||'').trim();
+const name=String((cardRec&&cardRec.name)||typedName).trim();
 if(name.length<2||name.length>60||!/^\S+@\S+\.\S+$/.test(email)){err(json,res,400,'fields');return true}
 if(!strong(pw)){err(json,res,400,'pw');return true}
-const sno=String(b.studentNo||'').trim();
+const typedSno=String(b.studentNo||'').trim();
+const sno=cardRec?String(cardRec.studentNo||''):typedSno;
 if(!/^2[0-9]{8}$/.test(sno)){err(json,res,400,'sno');return true}
+const cardFields=cardRec?{cardVerified:cardRec.status==='verified',nameLocked:cardRec.status==='verified',cardStatus:cardRec.status}:{cardVerified:false,nameLocked:false,cardStatus:'none'};
 const existing=db.users.find(x=>x.email===email);
 if(existing&&existing.verified!==false){err(json,res,409,'email');return true}
 if(kind==='student'&&db.users.some(x=>x.studentNo===sno&&x.email!==email&&x.verified!==false)){err(json,res,409,'snotaken');return true}
 if(kind==='student')db.users=db.users.filter(x=>!(x.studentNo===sno&&x.email!==email&&x.verified===false));
-if(existing){existing.createdAt=Date.now();existing.name=name;existing.password=auth.hash(pw);existing.kind=kind;existing.studentNo=sno||undefined;
+if(cardRec)require('./card').burn(String(b.cardToken));
+if(existing){existing.createdAt=Date.now();existing.name=name;existing.password=auth.hash(pw);existing.kind=kind;existing.studentNo=sno||undefined;Object.assign(existing,cardFields);existing.typedName=typedName;existing.typedStudentNo=typedSno||undefined;
 if(await sendVerify()){save(db);json(res,200,{ok:true,needsVerification:true,error:M.vsent[0],error_tr:M.vsent[1]})}
 return true}
-const u={id:crypto.randomUUID(),name,email,password:auth.hash(pw),role:'member',kind,studentNo:sno||undefined,verified:false,createdAt:Date.now()};
+const u={id:crypto.randomUUID(),name,email,password:auth.hash(pw),role:'member',kind,studentNo:sno||undefined,verified:false,createdAt:Date.now(),...cardFields,typedName:typedName,typedStudentNo:typedSno||undefined};
 db.users.push(u);activity(db,u,'Joined','Created an account');
+if(cardRec&&cardRec.status==='review'){(db.cardReviews=db.cardReviews||[]).push({id:crypto.randomUUID(),userId:u.id,email,name:cardRec.name,studentNo:cardRec.studentNo,typedName:typedName,typedStudentNo:typedSno||'',confidence:cardRec.confidence,status:'pending',at:Date.now()})}
 if(await sendVerify()){save(db);json(res,201,{ok:true,needsVerification:true,error:M.vsent[0],error_tr:M.vsent[1]})}
 return true};
