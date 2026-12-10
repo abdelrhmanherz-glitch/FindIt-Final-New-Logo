@@ -8,8 +8,7 @@ wrongkind:['Wrong login type for this account','Bu hesap için yanlış giriş t
 fields:['Enter a name, a valid email and a password of at least 8 characters','Ad, geçerli e-posta ve en az 8 karakterli şifre girin'],
 pw:['Password must be at least 8 characters and include a letter and a number','Şifre en az 8 karakter olmalı ve bir harf ile bir rakam içermeli'],
 sno:['Student number must be 9 digits and start with 2 (e.g. 214210115)','Öğrenci numarası 9 haneli olmalı ve 2 ile başlamalı (örn. 214210115)'],
-phone:['Enter a valid phone number','Geçerli bir telefon numarası girin'],
-kind:['Choose Student or Guest','Öğrenci veya Misafir seçin'],
+kind:['Choose Student or Admin','Öğrenci veya Yönetici seçin'],
 email:['Email already registered','Bu e-posta zaten kayıtlı'],
 snotaken:['This student number already has an account','Bu öğrenci numarası için zaten bir hesap var'],
 mailfail:['Could not send the email. Try again later.','E-posta gönderilemedi. Daha sonra tekrar deneyin.'],
@@ -71,21 +70,20 @@ if(u.role!=='admin'&&u.kind&&u.kind!==kind){err(json,res,403,'wrongkind');return
 failsByEmail.delete(pk);
 json(res,200,{token:auth.issue(u),user:publicUser(u)});return true}
 if(kind==='admin'){err(json,res,403,'notadmin');return true}
-if(kind!=='student'&&kind!=='guest'){err(json,res,400,'kind');return true}
+if(kind!=='student'){err(json,res,400,'kind');return true}
 const name=String(b.name||'').trim();
 if(name.length<2||name.length>60||!/^\S+@\S+\.\S+$/.test(email)){err(json,res,400,'fields');return true}
 if(!strong(pw)){err(json,res,400,'pw');return true}
-let sno='',phone='';
-if(kind==='student'){sno=String(b.studentNo||'').trim();if(!/^2[0-9]{8}$/.test(sno)){err(json,res,400,'sno');return true}}
-else{phone=String(b.phone||'').trim();if(!/^[0-9+ ()-]{7,20}$/.test(phone)){err(json,res,400,'phone');return true}}
+const sno=String(b.studentNo||'').trim();
+if(!/^2[0-9]{8}$/.test(sno)){err(json,res,400,'sno');return true}
 const existing=db.users.find(x=>x.email===email);
 if(existing&&existing.verified!==false){err(json,res,409,'email');return true}
 if(kind==='student'&&db.users.some(x=>x.studentNo===sno&&x.email!==email&&x.verified!==false)){err(json,res,409,'snotaken');return true}
 if(kind==='student')db.users=db.users.filter(x=>!(x.studentNo===sno&&x.email!==email&&x.verified===false));
-if(existing){existing.createdAt=Date.now();existing.name=name;existing.password=auth.hash(pw);existing.kind=kind;existing.studentNo=sno||undefined;existing.phone=phone||undefined;
+if(existing){existing.createdAt=Date.now();existing.name=name;existing.password=auth.hash(pw);existing.kind=kind;existing.studentNo=sno||undefined;
 if(await sendVerify()){save(db);json(res,200,{ok:true,needsVerification:true,error:M.vsent[0],error_tr:M.vsent[1]})}
 return true}
-const u={id:crypto.randomUUID(),name,email,password:auth.hash(pw),role:'member',kind,studentNo:sno||undefined,phone:phone||undefined,verified:false,createdAt:Date.now()};
+const u={id:crypto.randomUUID(),name,email,password:auth.hash(pw),role:'member',kind,studentNo:sno||undefined,verified:false,createdAt:Date.now()};
 db.users.push(u);activity(db,u,'Joined','Created an account');
 if(await sendVerify()){save(db);json(res,201,{ok:true,needsVerification:true,error:M.vsent[0],error_tr:M.vsent[1]})}
 return true};
