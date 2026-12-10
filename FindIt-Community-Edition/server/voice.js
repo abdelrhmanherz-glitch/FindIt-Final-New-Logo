@@ -1,7 +1,7 @@
 // Voice assistant for FindIt.
-// The browser sends the sentence it heard. Gemini may only answer with one action
-// from the fixed list below, and the server rejects anything else, so the model
-// can never invent a command, a URL or a page.
+// The browser sends the sentence it heard. Gemini reads the whole sentence and
+// picks the closest command from the fixed list below; the server rejects
+// anything outside the list, so the model can never invent a command or a URL.
 
 const ACTIONS = {
   open_lost: { params: [] },
@@ -16,25 +16,70 @@ const ACTIONS = {
   open_result: { params: ['n'] },
   next_page: { params: [] },
   stop_listening: { params: [] },
-  post_item: { params: ['title'] }
+  post_item: { params: ['title'] },
+  clarify: { params: ['question'] }
 };
 
 const CATEGORIES = ['Electronics', 'Accessories', 'Keys', 'Bags', 'Documents', 'Other'];
 
-const HELP = [
-  'open_lost = show lost items',
-  'open_found = show found items',
-  'open_my_ads = show the ads the user posted',
-  'open_matching = open the matching tool for the first result',
-  'open_home = go to the home page',
-  'search_name = search by item name, params {q}',
-  'search_colour = search by colour, params {q}',
-  'search_place = search by place, params {q}',
-  'filter_category = filter the list by category, params {category} one of ' + CATEGORIES.join(', '),
-  'open_result = open the Nth result in the list, params {n} starting at 1',
-  'next_page = show more results further down the list',
-  'stop_listening = stop listening',
-  'post_item = he is telling you about an item he lost or found, so fill the post form for him. params {title, colour, place, category, description}. title is the item name only, colour is the colour word if he said one, place is where it was lost or found, category is one of ' + CATEGORIES.join(', ') + ' or leave it out, description is one short sentence in his own words'
+// The prompt teaches the model what each command means with everyday sentences in
+// the three languages people actually speak here, so it reads intent rather than
+// matching single words.
+const GUIDE = [
+  'open_lost — show the lost items list.',
+  '  en: "show me the lost items", "what have people lost", "open the missing stuff"',
+  '  tr: "kayıp eşyaları aç", "kayıpları göster", "ne kaybolmuş bakayım"',
+  '  ar: "افتح الحاجات الضايعة", "وريني المفقودات", "اللي ضاع"',
+  'open_found — show the found items list.',
+  '  en: "show the found items", "what did people find", "open found stuff"',
+  '  tr: "bulunanları göster", "bulunan eşyaları aç"',
+  '  ar: "افتح الموجودات", "وريني اللي لقوه"',
+  'open_my_ads — the ads the person posted.',
+  '  en: "open my ads", "show my reports", "what did I post"',
+  '  tr: "ilanlarımı aç", "benim ilanlarım", "ne paylaştım"',
+  '  ar: "افتح إعلاناتي", "وريني اللي نشرته"',
+  'open_matching — run the matching tool on the first result.',
+  '  en: "find matches", "look for a match", "match it"',
+  '  tr: "eşleştir", "eşleşme bul"',
+  '  ar: "طابق", "دور على تطابق"',
+  'open_home — go back to the home page.',
+  '  en: "go home", "take me back", "start page"',
+  '  tr: "ana sayfaya dön", "eve dön", "başa dön"',
+  '  ar: "روح للرئيسية", "رجّعني للبداية"',
+  'search_name — search by the item name. params {q} = the item word he said.',
+  '  en: "search for umbrella", "look for a key", "anything called miftah"',
+  '  tr: "şemsiye ara", "miftah diye ara", "kalem var mı"',
+  '  ar: "دور على مظلة", "ابحث عن مفتاح", "في قلم؟"',
+  'search_colour — search by colour. params {q} = the colour he said.',
+  '  en: "search blue", "show me the black ones", "anything red"',
+  '  tr: "mavi olanları göster", "siyah ara", "kırmızı var mı"',
+  '  ar: "دور على الأزرق", "وريني الأسود", "في أحمر؟"',
+  'search_place — search by the place where it was lost or found. params {q} = the place.',
+  '  en: "show what was found in the library", "search the cafeteria", "things from the lab"',
+  '  tr: "kütüphanedekileri göster", "kafeteryada ne var", "labdekiler"',
+  '  ar: "وريني اللي في المكتبة", "دور في الكافيتيريا", "اللي في المختبر"',
+  'filter_category — filter the list by category. params {category} must be one of: ' + CATEGORIES.join(', ') + '.',
+  '  en: "only electronics", "show keys", "just bags"',
+  '  tr: "sadece elektronik", "anahtarlar", "çantalar kalsın"',
+  '  ar: "الالكترونيات بس", "المفاتيح فقط", "الشنط بس"',
+  'open_result — open the Nth result in the list. params {n} = 1, 2, 3 ...',
+  '  en: "open the first one", "show me the second result", "the third ad"',
+  '  tr: "ilkini aç", "ikinciyi göster", "üçüncü ilan"',
+  '  ar: "افتح اول واحدة", "وريني التانية", "التالتة"',
+  'next_page — show more results further down the list.',
+  '  en: "more results", "next", "keep going"',
+  '  tr: "devamı", "daha fazla göster", "sonraki"',
+  '  ar: "كمّل", "وريني كمان", "التالي"',
+  'stop_listening — stop the voice assistant.',
+  '  en: "stop", "stop listening", "that is all"',
+  '  tr: "dur", "dinlemeyi bırak", "yeter"',
+  '  ar: "وقف", "بس كده", "خلاص"',
+  'post_item — he is telling you about something he lost or found and wants the post form filled. params {title, colour, place, category, description, type}. title is the item name only (for example "blue umbrella" -> title "umbrella", colour "blue"). place is where it happened. category is one of ' + CATEGORIES.join(', ') + ' or "". type is "lost" or "found". description is one short sentence in his own words.',
+  '  en: "I lost my black wallet in the cafeteria", "found a blue umbrella at the library"',
+  '  tr: "kütüphanede mavi şemsiye buldum", "kafeteryada siyah cüzdanımı kaybettim"',
+  '  ar: "لقيت مظلة زرقاء في المكتبة", "ضاع مني محفظة سوداء في الكافيتيريا"',
+  'clarify — you truly cannot tell what he wants. params {question} = one short question in his language, offering the two or three commands you think are closest.',
+  'unknown — only when the sentence has nothing to do with FindIt.'
 ].join('\n');
 
 const limits = new Map();
@@ -45,19 +90,8 @@ function clean(value, max) {
 
 function readParams(action, raw) {
   const params = {};
-  const wanted = ACTIONS[action].params;
   const source = raw && typeof raw === 'object' ? raw : {};
-  if (wanted.indexOf('q') >= 0) {
-    const q = clean(source.q || source.query || source.name || source.text, 60);
-    if (!q) return null;
-    params.q = q;
-  }
-  if (wanted.indexOf('category') >= 0) {
-    const wanted2 = clean(source.category, 30).toLowerCase();
-    const match = CATEGORIES.filter(function (c) { return c.toLowerCase() === wanted2; })[0];
-    if (!match) return null;
-    params.category = match;
-  }
+
   if (action === 'post_item') {
     const title = clean(source.title, 60);
     if (!title) return null;
@@ -67,8 +101,28 @@ function readParams(action, raw) {
     const wantedCategory = clean(source.category, 30).toLowerCase();
     params.category = CATEGORIES.filter(function (c) { return c.toLowerCase() === wantedCategory; })[0] || '';
     params.description = clean(source.description, 200);
-    params.type = /lost/i.test(String(source.type || '')) ? 'lost' : 'found';
+    params.type = /lost|kayıp|ضاع|مفقود/i.test(String(source.type || '')) ? 'lost' : 'found';
     return params;
+  }
+
+  if (action === 'clarify') {
+    const question = clean(source.question, 120);
+    if (!question) return null;
+    params.question = question;
+    return params;
+  }
+
+  const wanted = ACTIONS[action].params;
+  if (wanted.indexOf('q') >= 0) {
+    const q = clean(source.q || source.query || source.name || source.text || source.value, 60);
+    if (!q) return null;
+    params.q = q;
+  }
+  if (wanted.indexOf('category') >= 0) {
+    const wantedCategory = clean(source.category, 30).toLowerCase();
+    const match = CATEGORIES.filter(function (c) { return c.toLowerCase() === wantedCategory; })[0];
+    if (!match) return null;
+    params.category = match;
   }
   if (wanted.indexOf('n') >= 0) {
     const n = parseInt(source.n, 10);
@@ -98,15 +152,19 @@ async function askGemini(key, text, lang) {
     process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
   ];
   const prompt =
-    'You turn one spoken sentence into one command for the FindIt lost-and-found website.\n' +
-    'The only commands are:\n' + HELP + '\n\n' +
-    'Answer with JSON only, no prose: {"action":"<command>","params":{}}\n' +
-    'Use "unknown" as the action when the sentence is not one of these commands.\n' +
-    'The speaker language code is ' + lang + '.\n' +
+    'You are the command reader for FindIt, a campus lost-and-found website.\n' +
+    'Work out what the person wants from the whole sentence. Do not match single words: ' +
+    'accept synonyms, dialect, colloquial and mixed phrasing, small typos, and sentences that ' +
+    'combine several wishes (pick the main one). The sentence may be Turkish, Arabic, English or a mix.\n\n' +
+    'The only commands are:\n' + GUIDE + '\n\n' +
+    'Reply with JSON only, no prose: {"action":"<command>","params":{}}\n' +
+    'If you are not sure which command he means, use "clarify" and ask one short question in his language ' +
+    'that offers the closest choices. Never invent a command outside the list.\n' +
+    'He is speaking ' + lang + ' now.\n' +
     'Sentence: ' + JSON.stringify(text);
   const payload = JSON.stringify({
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { maxOutputTokens: 200, responseMimeType: 'application/json', temperature: 0 }
+    generationConfig: { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0 }
   });
   for (let i = 0; i < models.length; i++) {
     if (i > 0) await new Promise(function (r) { setTimeout(r, 500); });
@@ -157,7 +215,7 @@ module.exports = async function voiceRoute(route, req, res, db, ctx) {
   if (now > record.reset) { record.count = 0; record.reset = now + 600000; }
   record.count++;
   limits.set(ip, record);
-  if (record.count > 40) {
+  if (record.count > 60) {
     json(res, 429, { error: 'Too many voice commands. Please wait a minute.' });
     return true;
   }
