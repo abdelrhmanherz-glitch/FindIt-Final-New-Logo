@@ -32,6 +32,8 @@
       search: function (q, n) { return 'I searched for ' + q + ' and found ' + n + ' ads. Anything else?'; },
       category: function (c, n) { return 'I filtered by ' + c + '. ' + n + ' ads.'; },
       result: function (n, title, place) { return 'Result ' + n + ' is ' + title + ', ' + place + '.'; },
+      formReady: function (title) { return 'I filled the form with ' + title + '. Check it and tap Publish when it looks right.'; },
+      formSignIn: 'Sign in first and I will fill the form for you.',
       noResult: function (n) { return 'There is no result ' + n + ' in this list.'; }
     },
     tr: {
@@ -56,6 +58,8 @@
       search: function (q, n) { return q + ' için aradım, ' + n + ' ilan buldum. Başka bir şey?' ; },
       category: function (c, n) { return c + ' kategorisine göre filtreledim. ' + n + ' ilan.'; },
       result: function (n, title, place) { return n + '. sonuç: ' + title + ', ' + place + '.'; },
+      formReady: function (title) { return title + ' için formu doldurdum. Kontrol et ve doğruysa Yayınla düğmesine bas.'; },
+      formSignIn: 'Önce giriş yap, formu senin için doldurayım.',
       noResult: function (n) { return 'Bu listede ' + n + '. sonuç yok.'; }
     },
     ar: {
@@ -80,6 +84,8 @@
       search: function (q, n) { return 'بحثت عن ' + q + ' ووجدت ' + n + ' إعلان. أي شيء آخر؟'; },
       category: function (c, n) { return 'رشحت حسب ' + c + '. ' + n + ' إعلان.'; },
       result: function (n, title, place) { return 'النتيجة ' + n + ' هي ' + title + '، ' + place + '.'; },
+      formReady: function (title) { return 'ملأت الاستمارة بـ ' + title + '. راجعها واضغط نشر عندما تكون صحيحة.'; },
+      formSignIn: 'سجّل الدخول أولاً وسأملأ الاستمارة لك.',
       noResult: function (n) { return 'لا توجد نتيجة رقم ' + n + ' في هذه القائمة.'; }
     }
   };
@@ -308,6 +314,37 @@
         return answer(t().more + ' ' + total + ' ads in this list.');
       }
       return answer(t().all + ' ' + total + ' ads.');
+    }
+
+    if (action === 'post_item') {
+      clickPage('report');
+      await wait(600);
+      var form = document.querySelector('#reportForm');
+      if (!form) return answer(t().formSignIn);
+      var titleInput = form.querySelector('input[name=title]');
+      var placeInput = form.querySelector('input[name=location]');
+      var descriptionInput = form.querySelector('textarea[name=description]');
+      var categorySelect = form.querySelector('select[name=category]');
+      var typeSelect = form.querySelector('select[name=type]');
+      if (typeSelect && params.type) {
+        typeSelect.value = params.type;
+        typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (categorySelect && params.category) {
+        categorySelect.value = params.category;
+        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (titleInput) setInput('#reportForm input[name=title]', params.title || '');
+      if (placeInput && params.place) setInput('#reportForm input[name=location]', params.place);
+      if (descriptionInput) {
+        var parts = [];
+        if (params.description) parts.push(params.description);
+        if (params.colour) parts.push('Colour: ' + params.colour + '.');
+        setInput('#reportForm textarea[name=description]', parts.join(' '));
+      }
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      await wait(400);
+      return answer(t().formReady(params.title || ''));
     }
 
     if (action === 'stop_listening') {
