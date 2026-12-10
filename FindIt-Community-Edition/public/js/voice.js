@@ -242,6 +242,7 @@
   var wakeErrors = 0;
   var wakeNeedsGesture = false;
   var panelMic = null;
+  var lastLoggedHeard = '';
   var embedTimer = null;
   var lastHeard = '';
   var heardSomething = false;
@@ -300,7 +301,8 @@
       '.voice-btn{display:none!important}',
       '.voice-panel.embedded{position:static;inset:auto;left:auto;top:auto;bottom:auto;right:auto;width:100%;max-width:none;max-height:none;box-shadow:none;border:0;background:transparent;padding:0;margin:0 0 8px}',
       '.voice-panel.embedded .close{display:none}',
-      '.voice-panel .panel-mic{display:inline-flex;align-items:center;gap:6px;margin:2px 0 6px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:linear-gradient(140deg,#1d4ed8,#0ea5e9);color:#fff;font-weight:600;font-size:13px;cursor:pointer}',
+      '.voice-panel p:empty,.voice-panel .retry[hidden]{display:none!important}',
+      '.voice-panel .panel-mic{display:inline-flex;align-items:center;gap:4px;margin:0;padding:8px 10px;border-radius:10px;border:1px solid #456;background:#0b1626;color:#fff;font-weight:600;font-size:13px;cursor:pointer;flex:0 0 auto}',
       '.voice-panel .panel-mic.live{background:linear-gradient(140deg,#b91c1c,#ef4444)}',
       '.voice-panel small{display:block;opacity:.65;margin-top:8px}',
       '.voice-panel .langs{display:flex;gap:6px;margin:0 0 10px}',
@@ -333,14 +335,12 @@
         '<button type="button" data-lang="en">English</button>' +
         '<button type="button" data-lang="ar">العربية</button>' +
       '</div>' +
-      '<h4 class="voice-title"></h4>' +
-      '<button class="panel-mic" type="button"><span aria-hidden="true">&#127908;</span> <span class="panel-mic-label"></span></button>' +
+      '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
       '<p class="status"></p>' +
       '<p class="mic-state"></p>' +
       '<p class="heard"></p>' +
       '<button class="retry" type="button" hidden></button>' +
       '<p class="reply"></p>' +
-      '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
       '<small class="hint"></small>' +
       '<small class="shortcut"></small>';
     document.body.appendChild(panel);
@@ -350,11 +350,14 @@
     heardEl = panel.querySelector('.heard');
     replyEl = panel.querySelector('.reply');
     retryBtn = panel.querySelector('.retry');
-    panelMic = panel.querySelector('.panel-mic');
-    panelMic.addEventListener('click', function () { if (listening) stop(); else start(); });
     wakeToggle = panel.querySelector('.wake-toggle');
     shortcutEl = panel.querySelector('.shortcut');
     wakeToggle.addEventListener('change', function () { setWake(wakeToggle.checked); });
+    panelMic = document.createElement('button');
+    panelMic.type = 'button';
+    panelMic.className = 'panel-mic';
+    panelMic.innerHTML = '<span aria-hidden="true">&#127908;</span><span class="panel-mic-label"></span>';
+    panelMic.addEventListener('click', function () { if (listening) stop(); else start(); });
     retryBtn.addEventListener('click', function () {
       // Always record again; reusing the last sentence would repeat an old answer.
       lastHeard = '';
@@ -391,7 +394,6 @@
     });
     micBtn.title = t().mic;
     micBtn.setAttribute('aria-label', t().title);
-    panel.querySelector('.voice-title').textContent = t().title;
     panel.querySelector('.hint').textContent = t().hint;
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', t().close);
@@ -412,8 +414,6 @@
       micBtn.setAttribute('aria-label', t().assistant);
       micBtn.setAttribute('title', t().assistant);
     }
-    var titleEl = panel.querySelector('.voice-title');
-    if (titleEl) titleEl.textContent = t().assistant;
     setStatus();
   }
 
@@ -530,10 +530,24 @@
     panel.style.setProperty('bottom', clear + 'px', 'important');
   }
 
+  function addBubble(text, who) {
+    var log = document.getElementById('chatLog');
+    if (!log || !text) return;
+    var bubble = document.createElement('div');
+    bubble.className = 'chat-bubble fi-' + who;
+    bubble.textContent = text;
+    log.appendChild(bubble);
+    try { log.scrollTop = log.scrollHeight; } catch (e) { /* not scrollable */ }
+  }
+
   function show(status, heard, reply) {
     panel.hidden = false;
     if (status !== undefined) statusEl.textContent = status;
-    if (heard !== undefined) heardEl.textContent = heard ? t().heard + ': "' + heard + '"' : '';
+    if (heard !== undefined) {
+      heardEl.textContent = heard ? t().heard + ': "' + heard + '"' : '';
+      if (heard && heard !== lastLoggedHeard) { addBubble(heard, 'user'); lastLoggedHeard = heard; }
+      if (!heard) lastLoggedHeard = '';
+    }
     if (reply !== undefined) replyEl.textContent = reply;
     if (retryBtn) {
       retryBtn.hidden = !(lastHeard && !listening);
@@ -608,6 +622,7 @@
   }
 
   function answer(text) {
+    addBubble(text, 'bot');
     // Keep this turn's transcript on screen; it is only cleared when a new turn starts.
     lastHeard = '';
     if (retryBtn) retryBtn.hidden = true;
@@ -1077,11 +1092,16 @@
   function embedPanel() {
     var win = document.getElementById('chatWindow');
     if (!win || !panel) return;
-    if (panel.parentElement !== win) {
-      panel.classList.add('embedded');
-      var form = win.querySelector('form');
-      if (form) win.insertBefore(panel, form);
-      else win.appendChild(panel);
+    var form = win.querySelector('form');
+    if (form && panelMic && panelMic.parentElement !== form) {
+      var sendBtn = form.querySelector('button[type=submit]') || form.querySelector('button');
+      if (sendBtn) form.insertBefore(panelMic, sendBtn);
+      else form.appendChild(panelMic);
+    }
+    if (panel.parentElement !== win) panel.classList.add('embedded');
+    if (form && panel.previousElementSibling !== form) {
+      // Controls sit under the input row, never over the conversation.
+      if (form.nextElementSibling !== panel) form.insertAdjacentElement('afterend', panel);
     }
     panel.hidden = false;
     bindChatInput(win);
