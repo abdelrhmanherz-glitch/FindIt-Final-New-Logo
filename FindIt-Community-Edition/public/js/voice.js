@@ -1289,7 +1289,7 @@
   }
 
   function setWake(on) {
-    try { localStorage.setItem('fi-wake', on ? '1' : '0'); } catch (e) { /* private mode */ }
+    try { localStorage.setItem('fi-wake2', on ? '1' : '0'); } catch (e) { /* private mode */ }
     if (on) { wakeNote = ''; startWake(); } else { wakeNote = ''; stopWake(); }
     if (wakeToggle) wakeToggle.checked = on;
     relabel();
@@ -1309,7 +1309,7 @@
     });
     embedPanel();
     // On by default, and it stays on until he turns it off himself.
-    if (localStorage.getItem('fi-wake') !== '0') {
+    if (localStorage.getItem('fi-wake2') !== '0') {
       wakeOn = true;
       if (wakeToggle) wakeToggle.checked = true;
       startWake();
