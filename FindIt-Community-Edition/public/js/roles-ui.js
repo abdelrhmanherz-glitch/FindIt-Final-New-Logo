@@ -1,22 +1,22 @@
 (function(){
 if(window.__rolesUiLoaded)return;window.__rolesUiLoaded=true;
-var TX={en:{type:'Login type',admin:'Admin',student:'Student',guest:'Guest',sno:'Student number',snoRule:'Student number must be 9 digits and start with 2',phone:'Phone number',fail:'Request failed',forgot:'Forgot password?',send:'Send code',code:'Code from email',np:'New password (min 8)',save:'Change password',back:'Back',email:'Email address',done:'Password changed. You can sign in now.',vcode:'Verification code',verify:'Activate account'},tr:{type:'Giris turu',admin:'Admin',student:'Ogrenci',guest:'Misafir',sno:'Ogrenci numarasi',snoRule:'Ogrenci numarasi 9 haneli olmali ve 2 ile baslamali',phone:'Telefon numarasi',fail:'Istek basarisiz',forgot:'Sifremi unuttum',send:'Kod gonder',code:'E-postadaki kod',np:'Yeni sifre (en az 8)',save:'Sifreyi degistir',back:'Geri',email:'E-posta adresi',done:'Sifre degisti. Simdi giris yapabilirsiniz.',vcode:'Dogrulama kodu',verify:'Hesabi ac'}};
+var TX={en:{type:'Login type',admin:'Admin',student:'Student',sno:'Student number',snoRule:'Student number must be 9 digits and start with 2',fail:'Request failed',forgot:'Forgot password?',send:'Send code',code:'Code from email',np:'New password (min 8)',save:'Change password',back:'Back',email:'Email address',done:'Password changed. You can sign in now.',vcode:'Verification code',verify:'Activate account'},tr:{type:'Giris turu',admin:'Admin',student:'Ogrenci',sno:'Ogrenci numarasi',snoRule:'Ogrenci numarasi 9 haneli olmali ve 2 ile baslamali',fail:'Istek basarisiz',forgot:'Sifremi unuttum',send:'Kod gonder',code:'E-postadaki kod',np:'Yeni sifre (en az 8)',save:'Sifreyi degistir',back:'Geri',email:'E-posta adresi',done:'Sifre degisti. Simdi giris yapabilirsiniz.',vcode:'Dogrulama kodu',verify:'Hesabi ac'}};
 function L(){return localStorage.getItem('fi-lang')==='tr'?'tr':'en'}
 function fieldHtml(label,name,type,extra){return '<div class="form-group fi-role-f" data-for="'+name+'"><label>'+label+'</label><input class="field" name="'+name+'" type="'+type+'" '+(extra||'')+'></div>'}
 function upgrade(form){
 if(form.querySelector('[name=kind]'))return;
 var t=TX[L()],reg=form.dataset.mode==='register';
 var wrap=document.createElement('div');wrap.className='form-group';
-wrap.innerHTML='<label>'+t.type+'</label><select class="field" name="kind"><option value="student">'+t.student+'</option><option value="guest">'+t.guest+'</option><option value="admin">'+t.admin+'</option></select>';
+wrap.innerHTML='<label>'+t.type+'</label><select class="field" name="kind"><option value="student">'+t.student+'</option><option value="admin">'+t.admin+'</option></select>';
 form.insertBefore(wrap,form.firstChild);
 var btn=form.querySelector('button[type=submit]');
 if(reg){
-var h=document.createElement('div');h.innerHTML=fieldHtml(t.sno,'studentNo','text','inputmode="numeric" maxlength="9"')+fieldHtml(t.phone,'phone','tel','maxlength="20"');
+var h=document.createElement('div');h.innerHTML=fieldHtml(t.sno,'studentNo','text','inputmode="numeric" maxlength="9"');
 while(h.firstChild)form.insertBefore(h.firstChild,btn)}
 var err=document.createElement('p');err.className='fi-role-err';err.style.cssText='color:#ff8a8a;font-size:13px;margin:8px 0;min-height:0';form.insertBefore(err,btn);
 if(!reg){var fl=document.createElement('a');fl.href='#';fl.textContent=t.forgot;fl.style.cssText='display:block;margin:10px 0;font-size:14px';fl.addEventListener('click',function(ev){ev.preventDefault();forgotView(form)});form.appendChild(fl)}
 var sel=wrap.querySelector('select');
-function sync(){var k=sel.value;form.querySelectorAll('.fi-role-f').forEach(function(f){var on=(f.dataset.for==='studentNo'&&k==='student')||(f.dataset.for==='phone'&&k==='guest');f.style.display=on?'':'none';var i=f.querySelector('input');if(i)i.required=on})}
+function sync(){var k=sel.value;form.querySelectorAll('.fi-role-f').forEach(function(f){var on=(f.dataset.for==='studentNo'&&k==='student');f.style.display=on?'':'none';var i=f.querySelector('input');if(i)i.required=on})}
 sel.addEventListener('change',sync);sync()}
 function post(path,d){return fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw j;return j})})}
 function msg(j){return(L()==='tr'&&j.error_tr)?j.error_tr:(j.error||TX[L()].fail)}
