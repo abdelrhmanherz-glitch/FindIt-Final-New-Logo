@@ -422,6 +422,7 @@
     stop();
     relabel();
     show('', '', '');
+    if (wakeWanted) { wakeStopListening(); wakeArmSoon(300); }
   }
 
   function relabel() {
@@ -638,8 +639,10 @@
 
   function nextSpeech() {
     var text = speechQueue.shift();
-    if (!text) { speaking = false; return; }
+    if (!text) { speaking = false; wakeArmSoon(400); return; }
     speaking = true;
+    // The assistant's own voice would be picked up by the wake listener.
+    wakeStopListening();
     try {
       if (!ttsReady) loadVoices();
       if (!ttsReady) {
@@ -927,7 +930,12 @@
     } catch (e) {
       listening = false;
       micBtn.classList.remove('live');
+      // The wake turn never became a recording, so the wake listener gets the mic back.
+      wakeTurnActive = false;
+      wakeNoteKey = 'blocked';
+      wakeArmSoon(2000);
       show('', '', t().blocked);
+      relabel();
       setStatus();
       return;
     }
@@ -1104,6 +1112,9 @@
     meterTimer = null;
     listening = false;
     if (micBtn) micBtn.classList.remove('live');
+    // The command turn is over: give the mic back to the wake listener.
+    wakeTurnActive = false;
+    wakeArmSoon(700);
     setStatus();
   }
 
@@ -1209,15 +1220,27 @@
     if (close) { try { close.click(); } catch (e) { /* already closed */ } }
   }
 
-  function wakeHeard() {
-    openPanel(true);
-    show('', '', t().wakeHeard);
-    speak(t().wakeHeard);
-    setTimeout(function () { if (!listening) start(); }, 800);
+  // --- wake word: one page-level listener that keeps itself alive --------------
+  // It is armed from mount(), so it lives outside the panel and keeps running with the
+  // panel closed. Every way a phone can drop the recogniser puts it back.
+  var wakeRestartTimer = null;
+  var wakeTurnActive = false;
+
+  function wakeClearTimer() {
+    if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
   }
 
-  function stopWake() {
-    wakeOn = false;
+  function wakeArmSoon(delay) {
+    wakeClearTimer();
+    wakeRestartTimer = setTimeout(armWake, delay);
+  }
+
+  function wakeShouldRun() {
+    return wakeWanted && !wakeTurnActive && !speaking && document.visibilityState === 'visible';
+  }
+
+  function wakeStopListening() {
+    wakeClearTimer();
     if (wakeRec) {
       var old = wakeRec;
       wakeRec = null;
@@ -1226,77 +1249,89 @@
       old.onerror = null;
       try { old.stop(); } catch (e) { /* already stopped */ }
     }
-    setStatus();
   }
 
-  function startWake() {
+  function armWake() {
+    if (!wakeShouldRun()) return;
     var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
-      // He asked for it on: keep the box on and explain on the small line instead of
-      // quietly switching his choice off.
       wakeOn = false;
-      wakeNeedsGesture = false;
       wakeNoteKey = 'wakeBlocked';
       if (wakeToggle) wakeToggle.checked = wakeWanted;
-      show('', '', '');
       relabel();
       setStatus();
       return;
     }
-    wakeOn = true;
-    if (wakeNoteKey) { wakeNoteKey = ''; relabel(); }
+    if (wakeRec) return;
     var rec = new Recognition();
     wakeRec = rec;
     rec.lang = LANG_TAGS[LANG];
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = function (event) {
-      wakeErrors = 0;
       var said = '';
       for (var i = event.resultIndex || 0; i < event.results.length; i++) {
         said += (event.results[i][0] && event.results[i][0].transcript) || '';
         said += ' ';
       }
       var low = said.toLowerCase();
-      if (low.indexOf('hey findit') >= 0 || low.indexOf('hey find it') >= 0 || low.indexOf('هاي فايند') >= 0) {
-        wakeBusy = true;
-        stopWake();
+      if (low.indexOf('hey findit') >= 0 || low.indexOf('hey find it') >= 0 ||
+          low.indexOf('هاي فايند') >= 0 || low.indexOf('هاي فاينديت') >= 0) {
+        wakeErrors = 0;
+        wakeTurnActive = true;
+        wakeStopListening();
         wakeHeard();
-        setTimeout(function () { wakeBusy = false; }, 6000);
       }
     };
     rec.onerror = function (event) {
       var why = (event && event.error) || '';
-      wakeErrors++;
-      // If the browser will not listen at all, say so instead of claiming to listen.
-      if (why === 'not-allowed' || why === 'service-not-allowed' || wakeErrors > 5) {
-        wakeErrors = 0;
-        // Keep his choice: the toggle stays on and the listener retries on the next tap.
-        wakeNeedsGesture = true;
+      if (wakeRec === rec) wakeRec = null;
+      if (why === 'not-allowed' || why === 'service-not-allowed') {
         wakeOn = false;
-        wakeNoteKey = why === 'not-allowed' || why === 'service-not-allowed' ? 'blocked' : 'wakeTap';
+        wakeNoteKey = 'blocked';
         if (wakeToggle) wakeToggle.checked = wakeWanted;
-        show('', '', '');
         relabel();
         setStatus();
+        return;
       }
+      wakeErrors++;
+      if (why === 'audio-capture') { wakeNoteKey = 'wakeTap'; relabel(); }
+      var wait = Math.min(4000, 300 * Math.pow(1.6, Math.min(wakeErrors, 6)));
+      wakeArmSoon(wait);
     };
     rec.onend = function () {
-      if (wakeOn && wakeRec === rec && !wakeBusy) {
-        setTimeout(function () { if (wakeOn && wakeRec === rec) { try { rec.start(); } catch (e) { /* already running */ } } }, 600);
-      }
+      if (wakeRec === rec) wakeRec = null;
+      wakeArmSoon(350);
     };
-    try { rec.start(); } catch (e) { /* start failed, onend will retry */ }
+    try {
+      rec.start();
+      wakeOn = true;
+      wakeErrors = 0;
+      if (wakeNoteKey) { wakeNoteKey = ''; relabel(); }
+    } catch (e) {
+      wakeRec = null;
+      wakeArmSoon(900);
+    }
     setStatus();
+  }
+
+  function wakeHeard() {
+    // Say it first: instant proof that the wake word landed, before any transcription.
+    speak(t().wakeHeard);
+    openPanel(true);
+    show('', '', t().wakeHeard);
+    setTimeout(function () { if (!listening) start(); }, 700);
   }
 
   function setWake(on) {
     wakeWanted = on;
     try { localStorage.setItem('fi-wake2', on ? '1' : '0'); } catch (e) { /* private mode */ }
     wakeNoteKey = '';
-    if (on) startWake(); else stopWake();
+    if (on) { wakeTurnActive = false; armWake(); }
+    else { wakeStopListening(); wakeOn = false; }
     if (wakeToggle) wakeToggle.checked = on;
     relabel();
+    setStatus();
   }
 
   function mount() {
@@ -1305,7 +1340,7 @@
       var tag = String(el.tagName || '').toLowerCase();
       var typing = tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
       if (e.key === 'Escape') { closePanel(); return; }
-      if (wakeNeedsGesture) { wakeNeedsGesture = false; startWake(); }
+      if (wakeNeedsGesture) { wakeNeedsGesture = false; armWake(); }
       if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         openPanel(true);
@@ -1316,7 +1351,14 @@
     wakeWanted = localStorage.getItem('fi-wake2') !== '0';
     wakeOn = wakeWanted;
     if (wakeToggle) wakeToggle.checked = wakeWanted;
-    if (wakeWanted) startWake();
+    if (wakeWanted) wakeArmSoon(300);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') wakeArmSoon(400);
+      else wakeStopListening();
+    });
+    window.addEventListener('pageshow', function () { wakeArmSoon(500); });
+    window.addEventListener('focus', function () { wakeArmSoon(600); });
+    window.addEventListener('online', function () { wakeArmSoon(800); });
     clearInterval(embedTimer);
     embedTimer = setInterval(embedPanel, 1500);
     if (window.speechSynthesis) {
