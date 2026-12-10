@@ -320,11 +320,19 @@
     }
   }
 
+  // Items on screen right now: the filtered list on the explore page, otherwise
+  // whatever cards the current page is showing.
+  function visibleItems() {
+    var results = document.querySelector('#results');
+    var scope = results || document;
+    return scope.querySelectorAll('.item-card').length;
+  }
+
   function statusLine() {
     var page = localStorage.getItem('fi-page') || 'home';
     var names = t().pageNames || {};
     var pageName = names[page] || page;
-    var count = document.querySelectorAll('#results .item-card').length;
+    var count = visibleItems();
     var tf = document.querySelector('#typeFilter');
     var cf = document.querySelector('#categoryFilter');
     var sf = document.querySelector('#sortFilter');
@@ -338,7 +346,7 @@
     var page = localStorage.getItem('fi-page') || 'home';
     var names = t().pageNames || {};
     var pageName = names[page] || page;
-    var list = document.querySelectorAll('#results .item-card').length;
+    var list = visibleItems();
     var tf = document.querySelector('#typeFilter');
     var cf = document.querySelector('#categoryFilter');
     var sf = document.querySelector('#sortFilter');
