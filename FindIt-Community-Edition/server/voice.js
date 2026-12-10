@@ -213,11 +213,13 @@ function parseJson(text) {
 }
 
 async function askGemini(key, text, lang) {
- const models = [
- process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
- process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
- ];
- const prompt =
+  // One fast model, one fallback, and no thinking: thinking time was the largest
+  // part of every answer.
+  const models = [
+    process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+    process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
+  ];
+const prompt =
  'You are the command reader for FindIt, a campus lost-and-found website.\n' +
  'Work out what the person wants from the whole sentence. Do not match single words: ' +
  'accept synonyms, dialect, colloquial and mixed phrasing, small typos, and sentences that ' +
@@ -235,39 +237,44 @@ async function askGemini(key, text, lang) {
  'he replies with one word such as "lost", "found", "yes" or "no", read it as that choice.\n' +
  'He is speaking ' + lang + ' now.\n' +
  'Sentence: ' + JSON.stringify(text);
- const payload = JSON.stringify({
- contents: [{ role: 'user', parts: [{ text: prompt }] }],
- generationConfig: { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0 }
- });
- for (let i = 0; i < models.length; i++) {
- if (i > 0) await new Promise(function (r) { setTimeout(r, 500); });
- const controller = new AbortController();
- const timer = setTimeout(function () { controller.abort(); }, 9000);
- try {
- const response = await fetch(
- 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
- {
- method: 'POST',
- signal: controller.signal,
- headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
- body: payload
- }
- );
- const data = await response.json().catch(function () { return {}; });
- if (!response.ok) {
- if ([400, 401, 403].indexOf(response.status) >= 0) return null;
- continue;
- }
- const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
- const answer = parseJson(parts.map(function (p) { return p.text || ''; }).join(''));
- if (answer) return answer;
- } catch (e) {
- // try the next model
- } finally {
- clearTimeout(timer);
- }
- }
- return null;
+   const gen = { maxOutputTokens: 200, responseMimeType: 'application/json', temperature: 0 };
+  const bodies = [
+    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, gen) }),
+    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen })
+  ];
+  for (let i = 0; i < models.length; i++) {
+    if (i > 0) await new Promise(function (r) { setTimeout(r, 300); });
+    for (let v = 0; v < bodies.length; v++) {
+      const controller = new AbortController();
+      const timer = setTimeout(function () { controller.abort(); }, 7000);
+      try {
+        const response = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
+          {
+            method: 'POST',
+            signal: controller.signal,
+            headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+            body: bodies[v]
+          }
+        );
+        const data = await response.json().catch(function () { return {}; });
+        if (!response.ok) {
+          // A model that rejects the no-thinking option still gets a plain try.
+          if (response.status === 400 && v === 0) continue;
+          if ([400, 401, 403].indexOf(response.status) >= 0) return null;
+          continue;
+        }
+        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+        const answer = parseJson(parts.map(function (p) { return p.text || ''; }).join(''));
+        if (answer) return answer;
+      } catch (e) {
+        // try the next body or model
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+  return null;
 }
 
 async function runCommand(key, text, lang) {
