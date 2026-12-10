@@ -14,6 +14,7 @@ const PROMPT = [
   'Rules:',
   '- isStudentCard is true only when the photo shows the front of a physical student ID card with a portrait photo and a printed name.',
   '- fullName is the card holder name exactly as printed, in Latin letters.',
+  '- university is the institution printed on the card, exactly as printed (for example "Hitit Üniversitesi" or "Hitit University"). Use an empty string when it is not visible.',
   '- studentNo is the printed student number, digits only, no spaces.',
   '- confidence is your certainty in fullName and studentNo together, from 0 to 1.',
   '- faceBox is the portrait photo rectangle as fractions of the image width and height; x and y are its top left corner. Use null when there is no portrait.',
@@ -111,11 +112,19 @@ module.exports = async function (route, req, res, db, h) {
     if (!read || read.isStudentCard !== true) {
       return json(res, 422, { ok: false, reason: 'not_card', error: 'That does not look like a student card. Hold the front of the card in the frame and try again.', error_tr: 'Bu bir öğrenci kartına benzemiyor. Kartın ön yüzünü çerçeveye alıp tekrar deneyin.' }), true;
     }
+    const uni = clean(read.university);
+    const uniKey = uni.replace(/İ/g, 'i').replace(/I/g, 'i').replace(/ı/g, 'i').toLowerCase();
+    if (!/hitit/.test(uniKey)) {
+      return json(res, 422, { ok: false, reason: 'not_hitit', university: uni, error: 'That is not a Hitit University student card. Use your Hitit Üniversitesi student card.' + (uni ? ' We read: ' + uni + '.' : ''), error_tr: 'Bu bir Hitit Üniversitesi öğrenci kartı değil. Hitit Üniversitesi öğrenci kartınızı kullanın.' + (uni ? ' Okunan: ' + uni + '.' : '') }), true;
+    }
     const name = clean(read.fullName);
     const sno = String(read.studentNo || '').replace(/[^0-9]/g, '');
     const conf = Math.max(0, Math.min(1, Number(read.confidence) || 0));
-    if (name.length < 3 || !/^2[0-9]{8}$/.test(sno)) {
+    if (name.length < 3 || !sno) {
       return json(res, 422, { ok: false, reason: 'unreadable', error: 'We could not read the name and student number. Move closer, keep the card flat and try again.', error_tr: 'İsim ve öğrenci numarası okunamadı. Daha yakına gelin, kartı düz tutun ve tekrar deneyin.' }), true;
+    }
+    if (!/^2[0-9]{8}$/.test(sno)) {
+      return json(res, 422, { ok: false, reason: 'bad_number', read: sno, error: 'The student number on the card must be 9 digits starting with 2. We read ' + sno + '. Retake the photo so the number is sharp.', error_tr: 'Karttaki öğrenci numarası 2 ile başlayan 9 haneli olmalı. Okunan: ' + sno + '. Numarayı net gösterecek şekilde tekrar çekin.' }), true;
     }
     if (db.users.some((u) => u.studentNo === sno && u.verified !== false)) {
       return json(res, 409, { ok: false, reason: 'duplicate', error: 'This student number already has an account', error_tr: 'Bu öğrenci numarası için zaten bir hesap var' }), true;
