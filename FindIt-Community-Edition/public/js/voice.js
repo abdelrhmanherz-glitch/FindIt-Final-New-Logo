@@ -94,6 +94,7 @@
   var panel, micBtn, heardEl, replyEl, statusEl;
   var recognition = null;
   var listening = false;
+  var watchdog = null;
 
   function siteLang() {
     var saved = localStorage.getItem('fi-lang') || 'en';
@@ -349,16 +350,19 @@
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
       recognition.onstart = function () {
+        clearTimeout(watchdog);
         listening = true;
         micBtn.classList.add('live');
         show(t().listening, '', '');
       };
       recognition.onresult = function (event) {
+        clearTimeout(watchdog);
         var said = event.results[0][0].transcript;
         show('', said, t().thinking);
         run(said);
       };
       recognition.onerror = function (event) {
+        clearTimeout(watchdog);
         listening = false;
         micBtn.classList.remove('live');
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') show('', '', t().blocked);
@@ -370,12 +374,21 @@
         micBtn.classList.remove('live');
       };
       recognition.start();
+      // Some browsers never report a blocked microphone, they just stay silent.
+      clearTimeout(watchdog);
+      watchdog = setTimeout(function () {
+        if (!listening && !panel.hidden && !replyEl.textContent) {
+          show('', '', t().blocked);
+          stop();
+        }
+      }, 6000);
     } catch (e) {
       show('', '', t().noSpeech);
     }
   }
 
   function stop() {
+    clearTimeout(watchdog);
     if (recognition) {
       try { recognition.stop(); } catch (e) { /* already stopped */ }
     }
