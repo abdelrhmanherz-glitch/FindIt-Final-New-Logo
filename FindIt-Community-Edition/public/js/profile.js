@@ -158,7 +158,7 @@
         var tag = x.status === 'resolved' ? 'resolved' : (x.type === 'lost' ? 'lost' : 'found');
         return '<article class="profile-ad">' + art +
           '<div class="body">' +
-          '<span class="tag ' + tag + '">' + esc(tag) + '</span>' +
+          '<span class="p-tag ' + tag + '">' + esc(tag) + '</span>' +
           '<h3>' + esc(x.title) + '</h3>' +
           '<p>' + esc(x.location) + ' · ' + esc(x.category) + '</p>' +
           '<p style="opacity:.6">' + esc(dateLabel(x.createdAt)) + '</p>' +
