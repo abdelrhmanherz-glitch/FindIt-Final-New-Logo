@@ -411,7 +411,7 @@
     }
     if (shortcutEl) shortcutEl.textContent = t().shortcut;
     if (panelMic) {
-      var micLabel = panel.querySelector('.panel-mic-label');
+      var micLabel = panelMic.querySelector('.panel-mic-label');
       if (micLabel) micLabel.textContent = listening ? t().micStop : t().micSpeak;
       panelMic.setAttribute('aria-label', listening ? t().micStop : t().micSpeak);
     }
