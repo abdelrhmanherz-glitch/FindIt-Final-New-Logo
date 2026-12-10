@@ -82,4 +82,16 @@ function score(a,b){
   if([...detailsA].some(w=>detailsB.has(w)))total+=10;
   return Math.min(total,100);
 }
-module.exports={score,words};
+// Which parts of the score two ads share, used for the alert explanation line.
+function explain(a,b){
+  const parts=[];
+  const nameA=itemName(a),nameB=itemName(b);
+  if(nameA&&nameA===nameB)parts.push('name');
+  const coloursA=itemColours(a),coloursB=itemColours(b);
+  if([...coloursA].some(c=>coloursB.has(c)))parts.push('colour');
+  if(samePlace(a,b))parts.push('place');
+  const detailsA=detailWords(a),detailsB=detailWords(b);
+  if([...detailsA].some(w=>detailsB.has(w)))parts.push('details');
+  return parts;
+}
+module.exports={score,words,explain,itemName};
