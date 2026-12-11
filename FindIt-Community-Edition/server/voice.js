@@ -418,8 +418,9 @@ async function runCommand(key, text, lang) {
 // Speech recognition in the browser is unreliable on some machines, so the page can send
 // the recorded audio here instead. Gemini reads it and we run the same command pipeline.
 async function transcribe(key, base64, mime) {
- // The fast model answers first; the second one only runs if the first fails.
- // One fast model, one fallback. Waiting on a queue of models is what made this slow.
+ // A transcript is one short line, so thinking is off and the token budget is small.
+ // Several attempts run at once and the first clear transcript wins: one slow request
+ // can no longer hold the whole answer back, which is what made this take ten seconds.
  const models = [
  process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
  process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
@@ -430,46 +431,54 @@ async function transcribe(key, base64, mime) {
  'transcript only, no quotes and no commentary. If the recording has no clear speech, ' +
  'is silence or noise, reply with exactly NONE and nothing else.';
  const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }];
- // Thinking is what made transcription slow; ask for none, and fall back to a
- // plain request if this model rejects that option.
- const bodies = [
- // No thinking: a transcript is one short line, and thinking is what made this slow.
- JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 64, temperature: 0, thinkingConfig: { thinkingBudget: 0 } } }),
- JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 64, temperature: 0 } })
- ];
- for (let i = 0; i < models.length; i++) {
- for (let v = 0; v < bodies.length; v++) {
+ const plain = { maxOutputTokens: 64, temperature: 0 };
+ const fast = { maxOutputTokens: 64, temperature: 0, thinkingConfig: { thinkingBudget: 0 } };
+
+ function ask(model, config) {
+ return (async function () {
  const controller = new AbortController();
  const timer = setTimeout(function () { controller.abort(); }, 9000);
  try {
  const response = await fetch(
- 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
+ 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
  {
  method: 'POST',
  signal: controller.signal,
  headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
- body: bodies[v]
+ body: JSON.stringify({ contents: contents, generationConfig: config })
  }
  );
+ if (!response.ok) return '';
  const data = await response.json().catch(function () { return {}; });
- if (!response.ok) {
- if (response.status === 400 && v === 0) continue;
- if ([400, 401, 403].indexOf(response.status) >= 0) return '';
- continue;
- }
  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
  const said = clean(parts.map(function (p) { return p.text || ''; }).join(' '), 200);
  // The model answers NONE for silence, so a quiet recording never turns into a made-up command.
  if (!said || /^none\.?$/i.test(said)) return '';
  return said;
  } catch (e) {
- // try the next model
+ return '';
  } finally {
  clearTimeout(timer);
  }
+ })();
  }
- }
- return '';
+
+ const attempts = [ask(models[0], fast), ask(models[1], fast), ask(models[0], plain)];
+ return await new Promise(function (resolve) {
+ let done = false;
+ let left = attempts.length;
+ attempts.forEach(function (p) {
+ p.then(function (said) {
+ if (done) return;
+ if (said) { done = true; resolve(said); return; }
+ left--;
+ if (!left) { done = true; resolve(''); }
+ }).catch(function () {
+ left--;
+ if (!left && !done) { done = true; resolve(''); }
+ });
+ });
+ });
 }
 
 module.exports = async function voiceRoute(route, req, res, db, ctx) {
