@@ -280,11 +280,13 @@ async function streamCommand(key, text, lang, onDelta) {
     process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
     process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
   ];
-  const payload = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: shortPrompt(text, lang) }] }],
-    generationConfig: { maxOutputTokens: 220, responseMimeType: 'application/json', temperature: 0 }
-  });
+  const gen = { maxOutputTokens: 160, responseMimeType: 'application/json', temperature: 0 };
+  const bodies = [
+    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: shortPrompt(text, lang) }] }], generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, gen) }),
+    JSON.stringify({ contents: [{ role: 'user', parts: [{ text: shortPrompt(text, lang) }] }], generationConfig: gen })
+  ];
   for (let i = 0; i < models.length; i++) {
+   for (let v = 0; v < bodies.length; v++) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 9000);
     let raw = '';
@@ -296,10 +298,14 @@ async function streamCommand(key, text, lang, onDelta) {
           method: 'POST',
           signal: controller.signal,
           headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-          body: payload
+          body: bodies[v]
         }
       );
-      if (!response.ok || !response.body) { if (i === models.length - 1) return null; continue; }
+      if (!response.ok || !response.body) {
+        if (response.status === 400 && v === 0) continue;
+        if (i === models.length - 1) return null;
+        continue;
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -328,6 +334,7 @@ async function streamCommand(key, text, lang, onDelta) {
     } finally {
       clearTimeout(timer);
     }
+   }
   }
   return null;
 }
