@@ -1547,25 +1547,105 @@
     return false;
   }
 
-  // Every page the site has, with the words people really use for it in the three
-  // languages, including the site's own labels. A page name alone is enough.
-  var PAGE_WORDS = [
-    { action: 'open_home', words: ['home', 'overview', 'main page', 'start page', 'ana sayfa', 'anasayfa', 'baslangic', 'الصفحة الرئيسية', 'الرئيسيه', 'الرئيسية', 'نظرة عامة'] },
-    { action: 'open_explore', words: ['explore', 'explore items', 'items', 'listings', 'browse', 'all items', 'kesfet', 'ilanlar', 'tum ilanlar', 'gozat', 'استكشاف', 'الاعلانات', 'الإعلانات', 'كل الاعلانات', 'تصفح'] },
-    { action: 'open_lost', words: ['lost', 'lost items', 'missing', 'missing items', 'kayip', 'kayiplar', 'kayip esya', 'kayip esyalar', 'مفقود', 'مفقودات', 'المفقودات', 'ضائع'] },
-    { action: 'open_found', words: ['found', 'found items', 'bulunan', 'bulunanlar', 'bulunan esya', 'موجود', 'موجودات', 'الموجودات', 'لقيت'] },
-    { action: 'open_my_ads', words: ['my reports', 'my report', 'reports', 'report list', 'my ads', 'my listings', 'my items', 'raporlarim', 'raporum', 'raporlar', 'ilanlarim', 'benim ilanlarim', 'تقاريري', 'تقريري', 'تقارير', 'اعلاناتي', 'إعلاناتي', 'بلاغاتي', 'تقارير'] },
-    { action: 'open_dashboard', words: ['dashboard', 'my dashboard', 'panel', 'control panel', 'hesap paneli', 'لوحة التحكم', 'لوحتي', 'اللوحة'] },
-    { action: 'open_post', words: ['report an item', 'report item', 'new report', 'create report', 'add item', 'post an item', 'ilan ver', 'rapor olustur', 'bildir', 'ابلاغ', 'بلاغ جديد', 'اضف اعلان', 'أضف إعلان'] },
-    { action: 'open_ai', words: ['ai studio', 'ai', 'assistant studio', 'studio', 'yapay zeka', 'yapay zeka studyosu', 'استوديو', 'ذكاء اصطناعي'] },
-    { action: 'open_feedback', words: ['feedback', 'community feedback', 'reviews', 'comments', 'geri bildirim', 'yorumlar', 'تقييمات', 'اراء', 'آراء', 'ملاحظات', 'تعليقات'] },
-    { action: 'open_support', words: ['support', 'customer service', 'contact support', 'help', 'destek', 'musteri hizmetleri', 'yardim', 'دعم', 'الدعم', 'خدمة العملاء', 'مساعدة'] },
-    { action: 'open_stats', words: ['insights', 'stats', 'statistics', 'analytics', 'istatistik', 'istatistikler', 'icgoruler', 'احصائيات', 'إحصائيات', 'تحليلات'] },
-    { action: 'open_matching', words: ['matching', 'matches', 'possible matches', 'match tool', 'eslestirme', 'مطابقة', 'المطابقة'] },
-    { action: 'open_profile', words: ['account', 'my account', 'profile', 'settings', 'hesabim', 'profil', 'ayarlar', 'حسابي', 'ملفي', 'الاعدادات', 'إعدادات'] },
-    { action: 'open_notifications', words: ['notifications', 'alerts', 'bildirimler', 'اشعارات', 'إشعارات'] },
-    { action: 'open_saved', words: ['saved', 'saved items', 'favorites', 'kaydedilenler', 'favoriler', 'محفوظات', 'المحفوظة'] }
+  // One table of intents: the action it runs, the page route it opens (null for verbs),
+  // and the words people actually use for it in the three languages.
+  var INTENT_TABLE = [
+    { action: 'open_home', route: 'home',
+      en: ['home', 'home page', 'main page', 'start page', 'overview', 'go home', 'back home', 'the homepage', 'front page', 'main screen'],
+      tr: ['ana sayfa', 'anasayfa', 'ana sayfaya git', 'baslangic', 'baslangic sayfasi', 'genel bakis', 'eve don', 'ana ekran', 'ilk sayfa', 'ana sayfayi ac'],
+      ar: ['الرئيسية', 'الصفحة الرئيسية', 'الرئيسيه', 'الصفحه الرئيسيه', 'الصفحة الاولى', 'نظرة عامة', 'روح للرئيسية', 'افتح الرئيسية', 'الواجهة', 'الصفحة الاساسية'] },
+    { action: 'open_explore', route: 'explore',
+      en: ['explore', 'explore items', 'items', 'all items', 'listings', 'all listings', 'browse', 'browse items', 'the items page', 'show everything', 'all posts'],
+      tr: ['kesfet', 'ilanlar', 'tum ilanlar', 'butun ilanlar', 'gozat', 'ilanlara bak', 'kesfet sayfasi', 'tum kayitlar', 'hepsini goster', 'ilan listesi'],
+      ar: ['استكشاف', 'الاعلانات', 'الإعلانات', 'كل الاعلانات', 'تصفح', 'كل المنشورات', 'قائمة الاعلانات', 'وريني كل حاجة', 'كل البلاغات', 'الصفحه بتاعت الاعلانات'] },
+    { action: 'open_lost', route: 'lost',
+      en: ['lost', 'lost items', 'lost and found', 'missing', 'missing items', 'things people lost', 'show lost', 'lost stuff', 'what people lost', 'lost things list'],
+      tr: ['kayip', 'kayiplar', 'kayip esya', 'kayip esyalar', 'kayip esyalari ac', 'kayip esyalari goster', 'kaybettiklerim', 'kayip listesi', 'kayip olanlar', 'kayiplari goster'],
+      ar: ['المفقودات', 'مفقودات', 'مفقود', 'الاشياء المفقوده', 'الحاجات المفقوده', 'شوف المفقودات', 'افتح المفقودات', 'الضائع', 'اللي ضاع', 'قائمة المفقودات'] },
+    { action: 'open_found', route: 'found',
+      en: ['found', 'found items', 'things people found', 'show found', 'found stuff', 'found things list', 'what was found', 'found objects'],
+      tr: ['bulunan', 'bulunanlar', 'bulunan esya', 'bulunan esyalar', 'bulunanlari goster', 'bulunan listesi', 'bulunan esyalari ac', 'bulunanlara bak', 'bulunan esyalar listesi'],
+      ar: ['الموجودات', 'موجودات', 'الموجود', 'الاشياء الموجوده', 'الحاجات الموجوده', 'افتح الموجودات', 'شوف الموجودات', 'اللي اتلاقى', 'قائمة الموجودات'] },
+    { action: 'open_my_ads', route: 'my',
+      en: ['my reports', 'my report', 'reports', 'my ads', 'my listings', 'my items', 'my posts', 'my submissions', 'report list', 'what i reported', 'my lost reports', 'please show me my reports', 'show me my reports', 'open my reports'],
+      tr: ['raporlarim', 'raporum', 'raporlar', 'ilanlarim', 'benim ilanlarim', 'ilanlarima bak', 'raporlarimi goster', 'ilanlarimi ac', 'benim raporlarim', 'kayitlarim'],
+      ar: ['تقاريري', 'تقريري', 'تقارير', 'اعلاناتي', 'إعلاناتي', 'بلاغاتي', 'بلاغي', 'وريني تقاريري', 'افتح اعلاناتي', 'اللي بلغت عنه', 'قائمة تقاريري'] },
+    { action: 'open_dashboard', route: 'dashboard',
+      en: ['dashboard', 'my dashboard', 'control panel', 'my panel', 'user panel', 'account panel', 'my overview', 'admin panel', 'control center'],
+      tr: ['panel', 'panelim', 'hesap paneli', 'kontrol paneli', 'yonetim paneli', 'panelimi ac', 'panoya git', 'hesabim paneli'],
+      ar: ['لوحة التحكم', 'لوحتي', 'اللوحة', 'لوحة حسابي', 'لوحة التحكم بتاعتي', 'افتح لوحة التحكم', 'لوحة الادارة'] },
+    { action: 'open_post', route: 'report',
+      en: ['report an item', 'report item', 'new report', 'create report', 'add item', 'post an item', 'post item', 'make a report', 'i lost something', 'i found something', 'report a lost item', 'add a listing'],
+      tr: ['ilan ver', 'yeni ilan', 'ilan olustur', 'rapor olustur', 'bildir', 'kayip bildir', 'bulundu bildir', 'ilan ekle', 'yeni kayit', 'bir sey kaybettim'],
+      ar: ['ابلاغ', 'أبلغ', 'بلاغ جديد', 'اضف اعلان', 'أضف إعلان', 'اعمل بلاغ', 'عايز ابلغ', 'ضاع مني حاجة', 'لقيت حاجة', 'اعلان جديد'] },
+    { action: 'open_ai', route: 'ai',
+      en: ['ai studio', 'ai', 'assistant studio', 'studio', 'ai assistant', 'chat with ai', 'smart assistant'],
+      tr: ['yapay zeka', 'yapay zeka studyosu', 'ai studyosu', 'asistan studyosu', 'akilli asistan', 'yapay zeka asistani'],
+      ar: ['استوديو', 'ذكاء اصطناعي', 'الذكاء الاصطناعي', 'استوديو الذكاء الاصطناعي', 'المساعد الذكي', 'شات الذكاء الاصطناعي'] },
+    { action: 'open_feedback', route: 'feedback',
+      en: ['feedback', 'community feedback', 'reviews', 'review', 'comments', 'ratings', 'what people say', 'testimonials'],
+      tr: ['geri bildirim', 'geri bildirimler', 'yorumlar', 'yorum', 'degerlendirmeler', 'topluluk geri bildirimi', 'insanlar ne diyor'],
+      ar: ['تقييمات', 'اراء', 'آراء', 'ملاحظات', 'تعليقات', 'راي الناس', 'تقييم المجتمع', 'المراجعات'] },
+    { action: 'open_support', route: 'support',
+      en: ['support', 'customer service', 'contact support', 'help', 'help me', 'contact us', 'customer care', 'i need help', 'complaints'],
+      tr: ['destek', 'musteri hizmetleri', 'yardim', 'yardim et', 'destek ekibi', 'bize ulasin', 'sikayet', 'iletisim'],
+      ar: ['دعم', 'الدعم', 'خدمة العملاء', 'مساعدة', 'ساعدني', 'اتصل بينا', 'شكاوى', 'الدعم الفني', 'تواصل معنا'] },
+    { action: 'open_stats', route: 'insights',
+      en: ['insights', 'stats', 'statistics', 'analytics', 'numbers', 'the numbers', 'reports summary', 'data'],
+      tr: ['istatistik', 'istatistikler', 'icgoruler', 'analiz', 'veriler', 'sayilar', 'rakamlar'],
+      ar: ['احصائيات', 'إحصائيات', 'الاحصائيات', 'تحليلات', 'الارقام', 'بيانات', 'الاحصاءات'] },
+    { action: 'open_matching', route: 'matching',
+      en: ['matching', 'matches', 'possible matches', 'match tool', 'find matches', 'matching tool', 'match my item'],
+      tr: ['eslestirme', 'eslesmeler', 'olasi eslesmeler', 'eslestirme araci', 'esimi bul'],
+      ar: ['مطابقة', 'المطابقة', 'مطابقات', 'اداة المطابقة', 'شوف المطابقات'] },
+    { action: 'open_profile', route: 'profile',
+      en: ['account', 'my account', 'profile', 'my profile', 'settings', 'my settings', 'my page', 'user account'],
+      tr: ['hesabim', 'hesap', 'profil', 'profilim', 'ayarlar', 'ayarlarim', 'kullanici hesabi'],
+      ar: ['حسابي', 'الحساب', 'ملفي', 'الملف الشخصي', 'الاعدادات', 'إعدادات', 'اعداداتي', 'حساب المستخدم'] },
+    { action: 'open_notifications', route: 'notifications',
+      en: ['notifications', 'notification', 'alerts', 'my alerts', 'messages', 'inbox'],
+      tr: ['bildirimler', 'bildirim', 'uyarilar', 'mesajlar', 'gelen kutusu'],
+      ar: ['اشعارات', 'إشعارات', 'الاشعارات', 'التنبيهات', 'رسائلي', 'صندوق الوارد'] },
+    { action: 'open_saved', route: 'saved',
+      en: ['saved', 'saved items', 'favorites', 'favourites', 'bookmarks', 'my saved items'],
+      tr: ['kaydedilenler', 'favoriler', 'kaydettiklerim', 'kaydedilen ogeler'],
+      ar: ['محفوظات', 'المحفوظة', 'المفضلة', 'اللي حفظته', 'العناصر المحفوظة'] },
+    { action: 'describe_page', route: null,
+      en: ['where am i', 'where are we', 'which page', 'which page is this', 'what page', 'what page is this', 'what is this page', 'what am i looking at', 'tell me where i am'],
+      tr: ['neredeyim', 'neredeyiz', 'hangi sayfa', 'hangi sayfadayim', 'hangi sayfadayız', 'burada neredeyim', 'bu sayfa ne', 'ne goruyorum'],
+      ar: ['فين انا', 'وين انا', 'احنا فين', 'إحنا فين', 'احنا في اي صفحة', 'إحنا في أي صفحة', 'اي صفحة', 'أي صفحة', 'نحن في', 'الصفحه دي ايه', 'انا فين'] },
+    { action: 'go_back', route: null,
+      en: ['go back', 'back', 'previous', 'previous page', 'back one page', 'return'],
+      tr: ['geri', 'geri don', 'geri dön', 'onceki', 'önceki', 'onceki sayfa', 'geri git'],
+      ar: ['رجوع', 'ارجع', 'أرجع', 'ارجع لورا', 'الرجوع', 'الصفحة السابقة', 'ارجع تاني'] },
+    { action: 'next_page', route: null,
+      en: ['next', 'next page', 'more', 'more results', 'show more', 'continue'],
+      tr: ['sonraki', 'ileri', 'sonraki sayfa', 'daha fazla', 'devam'],
+      ar: ['التالي', 'الصفحة التالية', 'كمان', 'المزيد', 'اعرض المزيد'] },
+    { action: 'close_panel', route: null,
+      en: ['close', 'close this', 'close the assistant', 'close the panel', 'dismiss', 'hide'],
+      tr: ['kapat', 'paneli kapat', 'asistani kapat', 'gizle'],
+      ar: ['اقفل', 'أقفل', 'اغلق', 'إغلق', 'اقفل اللوحة', 'اخفي'] },
+    { action: 'open_login', route: null,
+      en: ['login', 'log in', 'sign in', 'signin', 'enter my account'],
+      tr: ['giris', 'giriş', 'giris yap', 'hesabima gir'],
+      ar: ['دخول', 'تسجيل الدخول', 'ادخل حسابي', 'سجل دخول'] },
+    { action: 'logout', route: null,
+      en: ['logout', 'log out', 'sign out', 'signout', 'exit my account'],
+      tr: ['cikis', 'çıkış', 'cikis yap', 'hesabimdan cik'],
+      ar: ['خروج', 'تسجيل الخروج', 'اخرج من حسابي', 'سجل خروج'] }
   ];
+
+  var PAGE_WORDS = [];
+  var INTENT_WORDS = [];
+  (function () {
+    for (var i = 0; i < INTENT_TABLE.length; i++) {
+      var row = INTENT_TABLE[i];
+      var words = (row.en || []).concat(row.tr || []).concat(row.ar || []);
+      var entry = { action: row.action, words: words };
+      if (row.route) PAGE_WORDS.push(entry); else INTENT_WORDS.push(entry);
+    }
+  })();
 
   // Words that carry no meaning on their own: politeness, verbs of intent, articles.
   var FILLERS = ['please', 'kindly', 'could you', 'can you', 'i want', 'i would like', 'let me see', 'take me',
@@ -1598,19 +1678,6 @@
     }
     return out.replace(/\s+/g, ' ').trim();
   }
-
-  // Intents that are verbs or questions rather than pages.
-  var INTENT_WORDS = [
-    { action: 'describe_page', words: ['where am i', 'where are we', 'which page', 'what page', 'what page is this',
-      'فين انا', 'وين انا', 'احنا فين', 'إحنا فين', 'احنا في اي صفحة', 'إحنا في أي صفحة', 'اي صفحة', 'أي صفحة',
-      'نحن في', 'neredeyim', 'neredeyiz', 'hangi sayfa', 'hangi sayfadayiz', 'hangi sayfadayız', 'burada neredeyim'] },
-    { action: 'go_back', words: ['go back', 'back', 'previous', 'previous page', 'رجوع', 'ارجع', 'أرجع', 'ارجع لورا',
-      'geri', 'geri don', 'geri dön', 'onceki', 'önceki', 'onceki sayfa'] },
-    { action: 'next_page', words: ['next', 'next page', 'more results', 'التالي', 'الصفحة التالية', 'sonraki', 'ileri', 'daha fazla'] },
-    { action: 'close_panel', words: ['close', 'close this', 'close the assistant', 'اقفل', 'أقفل', 'اغلق', 'kapat'] },
-    { action: 'open_login', words: ['login', 'log in', 'sign in', 'signin', 'دخول', 'تسجيل الدخول', 'giris', 'giriş', 'giris yap'] },
-    { action: 'logout', words: ['logout', 'log out', 'sign out', 'خروج', 'تسجيل الخروج', 'cikis', 'çıkış', 'cikis yap'] }
-  ];
 
   // Score every page by the words it shares with the sentence; the best one wins.
   function matchPage(text) {
