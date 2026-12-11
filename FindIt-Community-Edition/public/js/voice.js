@@ -455,7 +455,9 @@
     // Panel labels always follow the panel's own language, never the language of the
     // sentence being answered right now.
     var labels = TEXT[LANG] || TEXT.en;
-    Array.prototype.slice.call(panel.querySelectorAll('.langs button')).forEach(function (b) {
+    // The buttons live in the chat header now, not inside the panel, so look for them
+    // wherever they are.
+    Array.prototype.slice.call(document.querySelectorAll('.chat-header .langs button, .voice-panel .langs button')).forEach(function (b) {
       b.className = b.getAttribute('data-lang') === LANG ? 'on' : '';
     });
     micBtn.title = labels.mic;
