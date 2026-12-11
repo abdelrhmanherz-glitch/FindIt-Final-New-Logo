@@ -20,16 +20,21 @@ var SOCIAL_LINKS = [
     YouTube: '<rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l5 3-5 3z" fill="currentColor"/>'
   };
   var TXT = {
-    en: { follow: "Follow and contact us" },
-    tr: { follow: "Bizi takip edin ve ulasin" }
+    en: { follow: "Follow and contact us", note: "Complaints, suggestions &amp; advertising inquiries" },
+    tr: { follow: "Bizi takip edin ve ula\u015f\u0131n", note: "\u015eikayet, \u00f6neri ve reklam talepleri" }
   };
+  var CONTACT_MAIL = "findit.tr.assistant@gmail.com";
   var css = ".fi-social{margin:0;padding:20px 16px 90px;background:#3b5272;text-align:center}" +
     ".fi-social-title{font-size:14px;font-weight:600;color:#fff;margin:0 0 14px}" +
     ".fi-social-row{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}" +
     ".fi-social a{display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;background:var(--panel);border:1px solid var(--border);color:var(--text);transition:transform .15s,color .15s,border-color .15s}" +
     ".fi-social a:hover,.fi-social a:focus{color:var(--aqua);border-color:var(--aqua);transform:translateY(-2px)}" +
     ".fi-social svg{width:22px;height:22px}" +
-    ".fi-social-copy{margin:16px 0 0;font-size:12px;color:var(--muted)}";
+    ".fi-social-copy{margin:16px 0 0;font-size:12px;color:var(--muted)}" +
+    ".fi-social-mail{margin:16px 0 0;font-size:13px;color:var(--muted)}" +
+    ".fi-social-mail span{display:block;margin:0 0 4px}" +
+    ".fi-social-mail a{color:var(--aqua);text-decoration:none;font-weight:600;word-break:break-all}" +
+    ".fi-social-mail a:hover,.fi-social-mail a:focus{text-decoration:underline}";
   function lang() { return localStorage.getItem("fi-lang") === "tr" ? "tr" : "en"; }
   function build() {
     var host = document.querySelector(".main-shell") || document.body;
@@ -50,6 +55,8 @@ var SOCIAL_LINKS = [
       h += '<a href="' + s.url + '" target="_blank" rel="noopener noreferrer" aria-label="' + s.name + '" title="' + s.name + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[s.name] || "") + "</svg></a>";
     }
     h += "</div>";
+    // The address the site is contacted at, in the language on screen.
+    h += '<p class="fi-social-mail"><span>' + t.note + '</span><a href="mailto:' + CONTACT_MAIL + '">' + CONTACT_MAIL + "</a></p>";
     box.innerHTML = h;
   }
   build();
