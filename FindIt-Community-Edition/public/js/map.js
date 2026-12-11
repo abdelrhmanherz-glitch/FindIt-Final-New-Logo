@@ -125,7 +125,8 @@
     Object.keys(groups).forEach(function (k) {
       var list = groups[k];
       if (list.length === 1) { spots[list[0].id] = [list[0].lat, list[0].lng]; return; }
-      var radius = 0.00012 * (1 + Math.floor(list.length / 8));
+      // Keep the ring wide enough that each pin keeps a visible edge to tap.
+      var radius = 0.0009 * (1 + Math.floor(list.length / 12));
       list.forEach(function (x, i) {
         var a = (2 * Math.PI * i) / list.length;
         spots[x.id] = [x.lat + radius * Math.cos(a), x.lng + radius * Math.sin(a)];
