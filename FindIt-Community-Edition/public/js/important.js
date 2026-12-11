@@ -55,9 +55,11 @@
   function addToReportForm() {
     var form = document.getElementById('reportForm');
     if (!form || form.querySelector('#fiImportant')) return;
-    var tip = form.querySelector('.form-tip');
+    // The tip line lives inside .form-grid, so only a direct child can be an
+    // insertion anchor for the form itself.
+    var tip = form.querySelector(':scope > .form-tip') || form.lastElementChild;
     var box = checkbox('fiImportant', false);
-    form.insertBefore(box, tip || form.lastElementChild);
+    form.insertBefore(box, tip);
   }
 
   // The edit window gets the same checkbox, set to the ad's current value.
@@ -139,11 +141,17 @@
     if (b) lastEditId = b.getAttribute('data-eid') || '';
   }, true);
 
+  // Each step is independent: a page that is missing one of the forms must not
+  // stop the others from running.
+  function step(fn) {
+    try { fn(); } catch (e) { /* the next step still runs */ }
+  }
+
   function tick() {
-    injectStyle();
-    addToReportForm();
-    addToEditForm();
-    decorate();
+    step(injectStyle);
+    step(addToReportForm);
+    step(addToEditForm);
+    step(decorate);
   }
 
   new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
