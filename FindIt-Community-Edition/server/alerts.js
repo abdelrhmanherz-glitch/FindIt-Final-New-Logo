@@ -24,10 +24,12 @@ function notifId(crypto) {
   return crypto.randomUUID();
 }
 
-// One notification for one user, in both site languages.
+// One notification for one user. `en` and `tr` are shown by the site, `ar` is kept
+// for the Arabic text people read in the assistant. `urgent` marks a match for a
+// report that was flagged important, `link` tells the page what to open.
 function push(db, crypto, note) {
   db.notifications = db.notifications || [];
-  db.notifications.unshift(Object.assign({ id: notifId(crypto), date: new Date().toISOString(), read: false }, note));
+  db.notifications.unshift(Object.assign({ id: notifId(crypto), date: new Date().toISOString(), read: false, urgent: false }, note));
   db.notifications = db.notifications.slice(0, 500);
 }
 
@@ -109,7 +111,9 @@ async function afterItemSaved(db, save, crypto, activity, item) {
       if (s < cfg.matchThreshold) continue;
       const key = pairKey(item, other);
       db.matchAlerts = db.matchAlerts || {};
-      if (db.matchAlerts[key]) continue;
+      // A pair the photo comparison already looked at is notified from there,
+      // with the score and the reason it stored.
+      if (db.matchAlerts[key] || (db.matchPairs || {})[key]) continue;
       const parts = matchedParts(item, other);
       db.matchReasons = db.matchReasons || {};
       const reason = db.matchReasons[key] || await aiReason(item, other, parts);
@@ -121,8 +125,10 @@ async function afterItemSaved(db, save, crypto, activity, item) {
         const theirs = ownerId === item.owner ? other : item;
         push(db, crypto, {
           userId: ownerId, kind: 'match', itemId: mine.id, otherId: theirs.id, pairKey: key, score: s,
+          urgent: Boolean(mine.important || theirs.important), link: { page: 'item', id: mine.id },
           en: { title: 'We found something similar to your item (' + s + '%)', body: 'Your "' + mine.title + '" looks like "' + theirs.title + '" at ' + theirs.location + '. ' + reason.en },
-          tr: { title: 'Eşyanıza benzer bir şey bulduk (%' + s + ')', body: '"' + mine.title + '" ilanınız, ' + theirs.location + ' konumundaki "' + theirs.title + '" ilanına benziyor. ' + reason.tr }
+          tr: { title: 'Eşyanıza benzer bir şey bulduk (%' + s + ')', body: '"' + mine.title + '" ilanınız, ' + theirs.location + ' konumundaki "' + theirs.title + '" ilanına benziyor. ' + reason.tr },
+          ar: { title: 'وجدنا شيئاً مشابهاً لغرضك (' + s + '%)', body: 'إعلانك "' + mine.title + '" يشبه "' + theirs.title + '" في ' + theirs.location + '.' }
         });
         const mail = await sendMail(accountEmail(db, ownerId), 'FindIt: possible match for "' + mine.title + '" (' + s + '%)',
           'We found something similar to your item (' + s + '%).\n\nYour ad: ' + mine.title + ' — ' + mine.location + '\nPossible match: ' + theirs.title + ' — ' + theirs.location + '\n\n' + reason.en + '\n' + reason.tr + '\n\nOpen FindIt: ' + SITE + '\n\nYou get this email because your ad matched another report at or above ' + cfg.matchThreshold + '%.');
@@ -135,11 +141,66 @@ async function afterItemSaved(db, save, crypto, activity, item) {
   }
 }
 
+// A stored comparison found two reports alike. Used by the photo matching, so the
+// notification carries the same score and reason the page shows. A report flagged
+// important notifies at a lower bar and is marked urgent.
+async function matchFound(db, save, crypto, activity, a, b, score, reason) {
+  try {
+    const cfg = settings(db);
+    if (!cfg.alertsEnabled) return;
+    const key = pairKey(a, b);
+    db.matchAlerts = db.matchAlerts || {};
+    if (db.matchAlerts[key]) return;
+    const important = Boolean(a.important || b.important);
+    const bar = important ? Math.min(cfg.matchThreshold, 50) : cfg.matchThreshold;
+    if (score < bar) return;
+    db.matchAlerts[key] = { at: new Date().toISOString(), score, reason, urgent: important };
+    const owners = [a.owner, b.owner].filter((v, i, arr) => v && arr.indexOf(v) === i && !String(v).startsWith('demo'));
+    for (const ownerId of owners) {
+      const mine = ownerId === a.owner ? a : b;
+      const theirs = ownerId === a.owner ? b : a;
+      const tag = important ? ' \u2691' : '';
+      push(db, crypto, {
+        userId: ownerId, kind: 'match', itemId: mine.id, otherId: theirs.id, pairKey: key,
+        score: score, urgent: important, link: { page: 'item', id: mine.id },
+        en: { title: (important ? 'Important: possible match for your item' : 'We found something similar to your item') + ' (' + score + '%)' + tag,
+              body: 'Your "' + mine.title + '" looks like "' + theirs.title + '" at ' + theirs.location + '. ' + (reason.en || '') },
+        tr: { title: (important ? 'Önemli: eşyanız için olası eşleşme' : 'Eşyanıza benzer bir şey bulduk') + ' (%' + score + ')' + tag,
+              body: '"' + mine.title + '" ilanınız, ' + theirs.location + ' konumundaki "' + theirs.title + '" ilanına benziyor. ' + (reason.tr || '') },
+        ar: { title: (important ? 'مهم: تطابق محتمل لغرضك' : 'وجدنا شيئاً مشابهاً لغرضك') + ' (' + score + '%)',
+              body: 'إعلانك "' + mine.title + '" يشبه "' + theirs.title + '" في ' + theirs.location + '. ' + (reason.ar || '') }
+      });
+      const mail = await sendMail(accountEmail(db, ownerId), 'FindIt: possible match for "' + mine.title + '" (' + score + '%)',
+        'We found something similar to your item (' + score + '%).\n\nYour ad: ' + mine.title + ' — ' + mine.location + '\nPossible match: ' + theirs.title + ' — ' + theirs.location + '\n\n' + (reason.en || '') + '\n' + (reason.tr || '') + '\n\nOpen FindIt: ' + SITE + '\n\nYou get this email because your ad matched another report at or above ' + bar + '%.');
+      if (activity) activity(db, null, 'Match alert', mine.title + ' + ' + theirs.title + ' (' + score + '%) ' + (mail.ok ? 'email sent' : 'email ' + mail.reason));
+    }
+    save(db);
+  } catch (e) {
+    console.error('match notification failed', e && e.message);
+  }
+}
+
+// The admin answered a support ticket: tell the student right away.
+async function ticketReplied(db, save, crypto, activity, ticket) {
+  try {
+    push(db, crypto, {
+      userId: ticket.userId, kind: 'ticket', ticketId: ticket.id, urgent: false, link: { page: 'support', id: ticket.id },
+      en: { title: 'Your question was answered', body: 'The FindIt team replied to "' + ticket.subject + '". Open Customer service to read it.' },
+      tr: { title: 'Sorunuz yanıtlandı', body: 'FindIt ekibi "' + ticket.subject + '" konusuna yanıt verdi. Okumak için Müşteri hizmetlerini açın.' },
+      ar: { title: 'تم الرد على سؤالك', body: 'رد فريق FindIt على "' + ticket.subject + '". افتح خدمة العملاء لقراءته.' }
+    });
+    if (activity) activity(db, null, 'Support answered', ticket.subject);
+    save(db);
+  } catch (e) {
+    console.error('ticket notification failed', e && e.message);
+  }
+}
+
 // A claimant sent a proof: tell the finder right away.
 async function proofSubmitted(db, save, crypto, activity, item, proof) {
   try {
     push(db, crypto, {
-      userId: item.owner, kind: 'proof', itemId: item.id, proofId: proof.id,
+      userId: item.owner, kind: 'proof', itemId: item.id, proofId: proof.id, link: { page: 'item', id: item.id },
       en: { title: 'Someone says this is theirs', body: proof.userName + ' sent a proof for "' + item.title + '". Open the ad to accept or reject it.' },
       tr: { title: 'Biri bu eşyanın kendisinin olduğunu söylüyor', body: proof.userName + ', "' + item.title + '" için kanıt gönderdi. Kabul etmek veya reddetmek için ilanı açın.' }
     });
@@ -154,13 +215,16 @@ async function proofSubmitted(db, save, crypto, activity, item, proof) {
 async function proofDecided(db, save, crypto, activity, item, proof, accepted) {
   try {
     push(db, crypto, {
-      userId: proof.userId, kind: 'proof-decision', itemId: item.id, proofId: proof.id, accepted: Boolean(accepted),
+      userId: proof.userId, kind: 'proof-decision', itemId: item.id, proofId: proof.id, accepted: Boolean(accepted), link: { page: 'item', id: item.id },
       en: accepted
         ? { title: 'Your proof was accepted', body: 'The finder accepted your proof for "' + item.title + '". Open the ad to see their contact details.' }
         : { title: 'Your proof was not accepted', body: 'The finder rejected your proof for "' + item.title + '".' },
       tr: accepted
         ? { title: 'Kanıtınız kabul edildi', body: 'Bulan kişi "' + item.title + '" için kanıtınızı kabul etti. İletişim bilgilerini görmek için ilanı açın.' }
-        : { title: 'Kanıtınız kabul edilmedi', body: 'Bulan kişi "' + item.title + '" için kanıtınızı reddetti.' }
+        : { title: 'Kanıtınız kabul edilmedi', body: 'Bulan kişi "' + item.title + '" için kanıtınızı reddetti.' },
+      ar: accepted
+        ? { title: 'تم قبول إثباتك', body: 'قبل من وجد الغرض إثباتك على "' + item.title + '". افتح الإعلان لرؤية بيانات التواصل.' }
+        : { title: 'لم يتم قبول إثباتك', body: 'رفض من وجد الغرض إثباتك على "' + item.title + '".' }
     });
     const mail = await sendMail(accountEmail(db, proof.userId),
       accepted ? 'FindIt: your proof for "' + item.title + '" was accepted' : 'FindIt: your proof for "' + item.title + '" was rejected',
@@ -183,8 +247,15 @@ module.exports = async function (route, req, res, db, h) {
   }
   if (route === '/api/notifications/read' && req.method === 'POST') {
     if (!user) { json(res, 401, { error: 'Please sign in' }); return true; }
+    // One notification (the one that was opened) or every unread one.
+    const b = req.method === 'POST' ? await body(req).catch(() => ({})) : {};
+    const only = b && typeof b.id === 'string' ? b.id : '';
     let n = 0;
-    (db.notifications || []).forEach(x => { if (x.userId === user.id && !x.read) { x.read = true; n++; } });
+    (db.notifications || []).forEach(x => {
+      if (x.userId !== user.id || x.read) return;
+      if (only && x.id !== only) return;
+      x.read = true; n++;
+    });
     if (n) save(db);
     json(res, 200, { ok: true, marked: n });
     return true;
@@ -207,6 +278,8 @@ module.exports = async function (route, req, res, db, h) {
 };
 
 module.exports.afterItemSaved = afterItemSaved;
+module.exports.matchFound = matchFound;
+module.exports.ticketReplied = ticketReplied;
 module.exports.proofSubmitted = proofSubmitted;
 module.exports.proofDecided = proofDecided;
 module.exports.settings = settings;
