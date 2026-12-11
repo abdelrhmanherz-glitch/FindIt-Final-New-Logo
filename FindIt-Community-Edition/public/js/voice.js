@@ -793,7 +793,8 @@
 
   // Say it now, then keep the same bubble and fill in the numbers when the page is ready.
   function amend(bubble, text) {
-    if (!bubble) return answer(text);
+    // Anything that is not a bubble (a plain string, an old call) still gets answered.
+    if (!bubble || typeof bubble !== 'object' || !('textContent' in bubble)) return answer(text);
     bubble.textContent = text;
     if (replyEl) replyEl.textContent = text;
     scrollLog();
@@ -801,19 +802,23 @@
   }
 
   function answer(text) {
+    // The bubble itself is handed back: amend() fills the same bubble in with the
+    // numbers once the page is ready, so a command answers once, not twice.
+    var bubble = null;
     if (streamBubble) {
       streamBubble.textContent = text;
+      bubble = streamBubble;
       streamBubble = null;
       scrollLog();
     } else {
-      addBubble(text, 'bot');
+      bubble = addBubble(text, 'bot');
     }
     // Keep this turn's transcript on screen; it is only cleared when a new turn starts.
     lastHeard = '';
     if (retryBtn) retryBtn.hidden = true;
     replyEl.textContent = text;
     speak(text);
-    return text;
+    return bubble || text;
   }
 
   function clickPage(page) {
