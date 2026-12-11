@@ -46,7 +46,7 @@
       noSpeech: 'I did not hear anything. Tap the mic and speak right after it lights up.',
       assistant: 'FindIt Assistant',
       wakeToggle: 'Listen: Hey FindIt',
-      wakeHint: 'Say "Hey FindIt" to call the assistant.',
+      wakeHint: 'Say "Hey FindIt" while this panel is open. The mic button works anywhere.',
       wakeOn: 'listening for "Hey FindIt"',
       wakeOff: 'wake word off',
       wakeHeard: "I'm listening",
@@ -120,7 +120,7 @@
       noSpeech: 'Hiçbir şey duymadım. Mikrofona dokun ve ışık yanınca konuş.',
       assistant: 'FindIt Asistanı',
       wakeToggle: 'Dinle: Hey FindIt',
-      wakeHint: 'Asistani cagirmak icin "Hey FindIt" de.',
+      wakeHint: 'Bu panel acikken "Hey FindIt" de. Mikrofon dugmesi her yerde calisir.',
       wakeOn: '"Hey FindIt" dinleniyor',
       wakeOff: 'uyandırma sözcüğü kapalı',
       wakeHeard: 'Dinliyorum',
@@ -194,7 +194,7 @@
       noSpeech: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم مباشرة بعد أن يضيء.',
       assistant: 'مساعد FindIt',
       wakeToggle: 'استمع: Hey FindIt',
-      wakeHint: 'قل "Hey FindIt" لتنادي المساعد.',
+      wakeHint: 'قل "Hey FindIt" وهذه اللوحة مفتوحة. زر الميكروفون يعمل في أي صفحة.',
       wakeOn: 'أستمع إلى "Hey FindIt"',
       wakeOff: 'كلمة التنبيه متوقفة',
       wakeHeard: 'أنا أسمع',
@@ -258,6 +258,9 @@
   var wakeRec = null;
   var wakeBusy = false;
   var wakeErrors = 0;
+  var wakeEnds = 0;
+  // Nothing listens until he has actually opened the panel in this page view.
+  var panelUsed = false;
   var wakeNeedsGesture = false;
   var panelMic = null;
   var lastLoggedHeard = '';
@@ -1234,11 +1237,15 @@
     if (win && win.hidden && launcher) { try { launcher.click(); } catch (e) { /* already open */ } }
     embedPanel();
     if (panel) { panel.hidden = false; }
+    panelUsed = true;
     if (focus && askInput) { try { askInput.focus(); } catch (e) { /* not focusable yet */ } }
+    // The panel is in front now, so the wake word may listen again.
+    if (wakeWanted) wakeArmSoon(500);
   }
 
   function closePanel() {
     if (listening) stop();
+    wakeStopListening();
     var close = document.getElementById('chatClose');
     if (close) { try { close.click(); } catch (e) { /* already closed */ } }
   }
@@ -1292,8 +1299,16 @@
     wakeRestartTimer = setTimeout(armWake, delay);
   }
 
+  // Quiet by default: the wake word only listens while the page is in front and the
+  // panel is open, so nothing holds the microphone in the background.
+  function panelOpen() {
+    return !!panel && !panel.hidden && !!document.getElementById('chatWindow') &&
+      document.getElementById('chatWindow').hidden === false;
+  }
+
   function wakeShouldRun() {
-    return wakeWanted && !wakeTurnActive && !speaking && document.visibilityState === 'visible';
+    return wakeWanted && panelUsed && !wakeTurnActive && !speaking &&
+      document.visibilityState === 'visible' && panelOpen();
   }
 
   function wakeStopListening() {
@@ -1326,6 +1341,7 @@
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = function (event) {
+      wakeEnds = 0;
       var said = '';
       for (var i = event.resultIndex || 0; i < event.results.length; i++) {
         said += (event.results[i][0] && event.results[i][0].transcript) || '';
@@ -1354,7 +1370,10 @@
     };
     rec.onend = function () {
       if (wakeRec === rec) wakeRec = null;
-      wakeArmSoon(350);
+      // Each session Chrome ends costs it a start sound, so wait longer every time.
+      wakeEnds++;
+      var wait = Math.min(15000, 1500 * Math.pow(1.7, Math.min(wakeEnds, 6)));
+      wakeArmSoon(wait);
     };
     try {
       rec.start();
