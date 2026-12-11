@@ -1424,6 +1424,8 @@
   var PREROLL_CHUNKS = 2;   // keep the 400 ms before the first word
   var KEEP_CHUNKS = 16;     // rolling buffer while waiting for speech
   var wakeRestartTimer = null;
+  // A command turn is in flight: the loop keeps the microphone but stays out of the way.
+  var wakeTurnActive = false;
 
   function micPermissionState() {
     return new Promise(function (resolve) {
