@@ -1623,9 +1623,9 @@
       tr: ['sonraki', 'ileri', 'sonraki sayfa', 'daha fazla', 'devam'],
       ar: ['التالي', 'الصفحة التالية', 'كمان', 'المزيد', 'اعرض المزيد'] },
     { action: 'close_panel', route: null,
-      en: ['close', 'close this', 'close the assistant', 'close the panel', 'dismiss', 'hide'],
-      tr: ['kapat', 'paneli kapat', 'asistani kapat', 'gizle'],
-      ar: ['اقفل', 'أقفل', 'اغلق', 'إغلق', 'اقفل اللوحة', 'اخفي'] },
+      en: ['close', 'close this', 'close the assistant', 'close the panel', 'dismiss', 'hide', 'hide this panel', 'hide the panel', 'close this panel', 'hide the assistant'],
+      tr: ['kapat', 'paneli kapat', 'asistani kapat', 'gizle', 'bu paneli gizle', 'asistani gizle'],
+      ar: ['اقفل', 'أقفل', 'اغلق', 'إغلق', 'اقفل اللوحة', 'اخفي', 'اخفي اللوحة', 'اخفي هذه اللوحة', 'اقفل هذه اللوحة'] },
     { action: 'open_login', route: null,
       en: ['login', 'log in', 'sign in', 'signin', 'enter my account'],
       tr: ['giris', 'giriş', 'giris yap', 'hesabima gir'],
@@ -1665,8 +1665,15 @@
       .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    // Arabic keeps its letters, so strip the Arabic diacritics and the tatweel.
-    return folded.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+    // Arabic keeps its letters: strip diacritics and the tatweel, and fold the
+    // hamza and alef forms so "ابلغ" and "أبلغ" are the same word.
+    return folded
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\u0624/g, '\u0648')
+      .replace(/\u0626/g, '\u064A');
   }
 
   function dropFillers(text) {
