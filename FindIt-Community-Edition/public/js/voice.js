@@ -72,6 +72,10 @@
       home: 'I am on the home page.',
       onMyWayHome: 'Going to the home page.',
       onMyWayPage: function (n) { return 'Opening ' + n + '.'; },
+      goingBack: 'Going back.',
+      closingPanel: 'Closing the assistant.',
+      signingIn: 'Opening the sign in page.',
+      signingOut: 'Signing you out.',
       onPage: function (n) { return 'You are on the ' + n + ' page.'; },
       pageLabels: { home: 'home', explore: 'explore', lost: 'lost items', found: 'found items', my: 'my reports', dashboard: 'dashboard', report: 'report an item', ai: 'AI Studio', feedback: 'community feedback', support: 'customer service', insights: 'insights', matching: 'possible matches', account: 'my account', notifications: 'notifications', saved: 'saved items' },
       onMyWayLost: 'Opening the lost items.',
@@ -158,6 +162,10 @@
       home: 'Ana sayfadayım.',
       onMyWayHome: 'Ana sayfaya gidiyorum.',
       onMyWayPage: function (n) { return n + ' açıyorum.'; },
+      goingBack: 'Geri dönüyorum.',
+      closingPanel: 'Asistanı kapatıyorum.',
+      signingIn: 'Giriş sayfasını açıyorum.',
+      signingOut: 'Çıkış yapıyorum.',
       onPage: function (n) { return n + ' sayfasındasın.'; },
       pageLabels: { home: 'ana sayfa', explore: 'keşfet', lost: 'kayıp eşyalar', found: 'bulunan eşyalar', my: 'ilanların', dashboard: 'panel', report: 'ilan verme', ai: 'yapay zeka stüdyosu', feedback: 'topluluk geri bildirimi', support: 'müşteri hizmetleri', insights: 'istatistikler', matching: 'eşleştirme', account: 'hesabın', notifications: 'bildirimler', saved: 'kaydedilenler' },
       onMyWayLost: 'Kayıp eşyaları açıyorum.',
@@ -244,6 +252,10 @@
       home: 'أنا في الصفحة الرئيسية.',
       onMyWayHome: 'أذهب إلى الصفحة الرئيسية.',
       onMyWayPage: function (n) { return 'أفتح ' + n + '.'; },
+      goingBack: 'أرجع للخلف.',
+      closingPanel: 'أغلق المساعد.',
+      signingIn: 'أفتح صفحة الدخول.',
+      signingOut: 'أسجّل خروجك.',
       onPage: function (n) { return 'أنت في صفحة ' + n + '.'; },
       pageLabels: { home: 'الرئيسية', explore: 'الاستكشاف', lost: 'المفقودات', found: 'الموجودات', my: 'إعلاناتك', dashboard: 'لوحة التحكم', report: 'الإبلاغ عن غرض', ai: 'استوديو الذكاء الاصطناعي', feedback: 'تقييمات المجتمع', support: 'خدمة العملاء', insights: 'الإحصائيات', matching: 'المطابقة', account: 'حسابك', notifications: 'الإشعارات', saved: 'المحفوظات' },
       onMyWayLost: 'أفتح المفقودات.',
@@ -795,6 +807,36 @@
 
   async function execute(action, params) {
     params = params || {};
+    if (action === 'go_back') {
+      answer(t().goingBack);
+      try { window.history.back(); } catch (e) { /* nothing to go back to */ }
+      await wait(400);
+      return t().goingBack;
+    }
+
+    if (action === 'close_panel') {
+      answer(t().closingPanel);
+      closePanel();
+      return t().closingPanel;
+    }
+
+    if (action === 'open_login') {
+      var signBubble = answer(t().signingIn);
+      var signBtn = document.querySelector('#signInBtn, [data-signin], #loginBtn, a[href*="login"]');
+      if (signBtn) { try { signBtn.click(); } catch (e) { /* already open */ } }
+      else { window.location.href = '/login.html'; }
+      await wait(500);
+      return amend(signBubble, t().signingIn);
+    }
+
+    if (action === 'logout') {
+      var outBubble = answer(t().signingOut);
+      var outBtn = document.querySelector('#logoutBtn, [data-logout], #signOut');
+      if (outBtn) { try { outBtn.click(); } catch (e) { /* nothing to sign out of */ } }
+      await wait(400);
+      return amend(outBubble, t().signingOut);
+    }
+
     var PAGE_TARGETS = { open_dashboard: 'dashboard', open_feedback: 'feedback', open_support: 'support', open_ai: 'ai' };
     if (PAGE_TARGETS[action]) {
       var targetName = (t().pageLabels || {})[PAGE_TARGETS[action]] || PAGE_TARGETS[action];
@@ -1557,6 +1599,19 @@
     return out.replace(/\s+/g, ' ').trim();
   }
 
+  // Intents that are verbs or questions rather than pages.
+  var INTENT_WORDS = [
+    { action: 'describe_page', words: ['where am i', 'where are we', 'which page', 'what page', 'what page is this',
+      'فين انا', 'وين انا', 'احنا فين', 'إحنا فين', 'احنا في اي صفحة', 'إحنا في أي صفحة', 'اي صفحة', 'أي صفحة',
+      'نحن في', 'neredeyim', 'neredeyiz', 'hangi sayfa', 'hangi sayfadayiz', 'hangi sayfadayız', 'burada neredeyim'] },
+    { action: 'go_back', words: ['go back', 'back', 'previous', 'previous page', 'رجوع', 'ارجع', 'أرجع', 'ارجع لورا',
+      'geri', 'geri don', 'geri dön', 'onceki', 'önceki', 'onceki sayfa'] },
+    { action: 'next_page', words: ['next', 'next page', 'more results', 'التالي', 'الصفحة التالية', 'sonraki', 'ileri', 'daha fazla'] },
+    { action: 'close_panel', words: ['close', 'close this', 'close the assistant', 'اقفل', 'أقفل', 'اغلق', 'kapat'] },
+    { action: 'open_login', words: ['login', 'log in', 'sign in', 'signin', 'دخول', 'تسجيل الدخول', 'giris', 'giriş', 'giris yap'] },
+    { action: 'logout', words: ['logout', 'log out', 'sign out', 'خروج', 'تسجيل الخروج', 'cikis', 'çıkış', 'cikis yap'] }
+  ];
+
   // Score every page by the words it shares with the sentence; the best one wins.
   function matchPage(text) {
     var folded = foldWords(text);
@@ -1582,10 +1637,30 @@
     return best;
   }
 
+  function matchIntent(text) {
+    var folded = foldWords(text);
+    if (!folded) return null;
+    var best = null;
+    for (var i = 0; i < INTENT_WORDS.length; i++) {
+      var entry = INTENT_WORDS[i];
+      for (var w = 0; w < entry.words.length; w++) {
+        var word = foldWords(entry.words[w]);
+        if (word.length < 3) continue;
+        if (folded.indexOf(word) < 0) continue;
+        var score = word.split(' ').length * 10 + word.length;
+        if (!best || score > best.score) best = { action: entry.action, score: score, word: word };
+      }
+    }
+    return best;
+  }
+
   function localCommand(text) {
     var raw = String(text || '').toLowerCase().trim();
     if (!raw) return null;
+    var intent = matchIntent(raw);
     var page = matchPage(raw);
+    if (intent && (!page || intent.score >= page.score)) return { action: intent.action, params: {} };
+    if (page) return { action: page.action, params: {} };
     if (page) return { action: page.action, params: {} };
     var m = raw.match(/^(?:search for|search|find|look for|ابحث عن|دور على|ابحث)\s+(.{2,40})$/);
     if (!m) m = raw.match(/^(.{2,40})\s+(?:ara|bul)$/);
