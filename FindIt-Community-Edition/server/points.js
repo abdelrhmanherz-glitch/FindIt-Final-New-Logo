@@ -44,11 +44,12 @@ function award(db, crypto, activity, item, claimerId) {
 }
 
 // Adds the owner's point total to each report so the site can show it next to
-// the poster's name without a second request.
+// the poster's name without a second request. The poster's name itself stays out
+// of the public list, which has never carried it.
 function decorate(db, items) {
   const totals = {};
   list(db).forEach(p => { if (p && p.userId) totals[p.userId] = (totals[p.userId] || 0) + (Number(p.amount) || 1); });
-  return items.map(it => Object.assign({}, it, { ownerPoints: totals[it.owner] || 0, ownerName: nameOf(db, it.owner) || '' }));
+  return items.map(it => Object.assign({}, it, { ownerPoints: totals[it.owner] || 0 }));
 }
 
 module.exports = async function (route, req, res, db, h) {
