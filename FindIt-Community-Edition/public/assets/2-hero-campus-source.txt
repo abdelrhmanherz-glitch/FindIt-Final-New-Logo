@@ -1,0 +1,14 @@
+hero-campus.jpg - the photo behind the home page hero.
+
+What it shows: the north campus entrance gate of Hitit University (Hitit Üniversitesi Kuzey Kampüsü),
+Çorum, with the university name on the gate and the book sculpture at the entrance.
+
+Source page: https://www.habercim19.com/egitim/kampus-girisi-dikkat-cekiyor/81619
+Source image: https://www.habercim19.com/uploads/kampus-girisi-dikkat-cekiyor-1743781541.jpg
+Downloaded: 11 December 2026.
+
+Used with the university's permission (stated by the project owner).
+
+Processing: cropped to the gate band (the empty sky and foreground road removed), resized to
+1600x659, light unsharp mask, JPEG quality 82, 203 KB. The dark overlay is applied in CSS
+(public/js/ui-polish.js), not baked into this file.
