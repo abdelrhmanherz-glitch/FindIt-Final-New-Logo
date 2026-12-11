@@ -144,6 +144,10 @@ async function afterItemSaved(db, save, crypto, activity, item) {
         if (activity) activity(db, null, 'Match checked', item.title + ' + ' + other.title + ' (' + result.score + '%)');
       }
       save(db);
+      // The notification carries this same score and reason, and a report flagged
+      // important is told at once and marked urgent.
+      require('./alerts').matchFound(db, save, crypto, activity, item, other, result.score, result.reason)
+        .catch(e => console.error('match notify', e && e.message));
     }
     if (compared && activity) activity(db, null, 'Match checked', item.title + ' compared with ' + compared + ' report(s)');
     save(db);
