@@ -7,7 +7,9 @@
 // Name + colour + place = 90, and one shared detail word makes it 100 (the maximum).
 // When the colour is not written in a report: name + place = 70. Name alone = 40.
 
-const stop=new Set(['the','a','an','and','in','at','of','with','my','is','on','to','for','reported','near','please','contact','support','identifying','details','this','that','from','have','lost','found']);
+const stop=new Set(['the','a','an','and','in','at','of','with','my','is','on','to','for','reported','near','please','contact','support','identifying','details','this','that','from','have','lost','found',
+  // Arabic filler and the words a lost/found report puts around the item name
+  'في','من','على','عن','مع','الى','إلى','او','أو','و','تم','العثور','وجد','وجدت','وجدها','وجدته','ضاع','ضاعت','ضائع','ضائعة','مفقود','مفقودة','موجود','موجودة','بحالة','حالة','هذا','هذه','ذلك','التي','الذي','قرب','عند','داخل','خارج','شخص','احد','أحد']);
 
 // Colour words in English, Turkish and Arabic. Every list in one group is the same colour.
 const COLOURS={
@@ -47,7 +49,10 @@ function coloursIn(text){
 // so "Black wireless headphones" and "Headphones" are both "headphones".
 function itemName(item){
   const list=tokens(item.title).filter(w=>!colourOf.has(w)&&!stop.has(w)).map(singular);
-  return list.length?list[list.length-1]:'';
+  if(!list.length)return '';
+  // Arabic puts the item first and its adjectives after it ("هاتف أسود مفقود"),
+  // Turkish and English put the item last ("Siyah telefon", "Black phone").
+  return /[\u0600-\u06FF]/.test(list[0])?list[0]:list[list.length-1];
 }
 function itemColours(item){
   const inTitle=coloursIn(item.title);
