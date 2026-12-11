@@ -335,7 +335,6 @@
   var heardSomething = false;
   var errored = false;
   var restarts = 0;
-  var recognition = null;
   var mediaRecorder = null;
   var listening = false;
   var watchdog = null;
@@ -486,7 +485,7 @@
         voiceMode = voiceMode === 'hands' ? 'tap' : 'hands';
         try { localStorage.setItem('fi-voice-mode', voiceMode); } catch (e) { /* private mode */ }
         if (voiceMode === 'hands') { wakeNoteKey = ''; armWake(); }
-        else { wakeStopListening(); }
+        else { handsStop(); }
         relabel();
       });
     }
@@ -546,8 +545,9 @@
     var wakeHintEl = panel.querySelector('.wake-hint');
     if (wakeHintEl) {
       wakeHintEl.textContent = (wakeNoteKey && labels[wakeNoteKey]) ||
-        (talkActive || (voiceMode === 'hands' && ambientState === 'command') ? labels.listening
-          : (voiceMode === 'hands' ? labels.hintHands : labels.tapToTalk));
+        (voiceMode === 'hands'
+          ? (HANDS && (HANDS.phase === 'command' || HANDS.busy) ? labels.listening : labels.hintHands)
+          : (listening ? labels.listening : labels.tapToTalk));
     }
     var modeBtn = panel && panel.querySelector('.mode-btn');
     if (modeBtn) {
@@ -769,9 +769,8 @@
     var text = speechQueue.shift();
     if (!text) { speaking = false; wakeArmSoon(400); return; }
     speaking = true;
-    // In hands-free the session stays alive and simply ignores our own voice;
-    // in tap mode the mic is handed back while the assistant speaks.
-    if (voiceMode !== 'hands') wakeStopListening();
+    // The hands-free loop keeps the microphone open and drops whatever it buffers
+    // while we speak, so our own voice never comes back as a command.
     try {
       if (!ttsReady) loadVoices();
       if (!ttsReady) {
@@ -1062,11 +1061,8 @@
     if (action === 'clarify') {
       var asked = params.question || t().nothing;
       answer(asked);
-      var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (Recognition) {
-        await wait(1400);
-        start();
-      }
+      // Hands free is already listening; a tap recording reopens the microphone.
+      if (voiceMode !== 'hands') { await wait(1400); start(); }
       return asked;
     }
 
@@ -1104,6 +1100,8 @@
 
   async function start() {
     if (listening) { stop(); return; }
+    // One microphone at a time: a tap recording takes the stream from the loop.
+    if (voiceMode === 'hands') handsStop();
     turn++;
     var myTurn = turn;
     listening = true;
@@ -1168,28 +1166,6 @@
     }
     mediaRecorder = recorder;
 
-    // Optional fast path: only used when the browser really returns words.
-    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    var quick = null;
-    var quickText = '';
-    if (Recognition) {
-      try {
-        quick = new Recognition();
-        quick.lang = LANG_TAGS[LANG];
-        quick.interimResults = false;
-        quick.maxAlternatives = 1;
-        quick.onresult = function (event) {
-          var first = event.results && event.results[0] && event.results[0][0];
-          if (first && first.transcript) quickText = first.transcript;
-        };
-        quick.onerror = function () { /* the recording is the fallback */ };
-        quick.start();
-      } catch (e) {
-        quick = null;
-      }
-    }
-    recognition = quick;
-
     var AudioCtx = window.AudioContext || window.webkitAudioContext;
     var ctx = null;
     var analyser = null;
@@ -1243,7 +1219,6 @@
       clearInterval(meterTimer);
       clearTimeout(meterTimer);
       meterTimer = null;
-      if (recognition) { try { recognition.stop(); } catch (e) { /* already stopped */ } }
       var done = function () {
         if (ctx && ctx.close) { try { ctx.close(); } catch (e) { /* already closed */ } }
         if (micStream) {
@@ -1256,12 +1231,8 @@
         if (panelMic) panelMic.classList.remove('live');
         relabel();
         setStatus();
+        if (voiceMode === 'hands') wakeArmSoon(600);
         if (myTurn !== turn) return;
-        if (quickText && quickText.trim().length > 1) {
-          show('', quickText, t().thinking);
-          run(quickText);
-          return;
-        }
         var blob = null;
         if (chunks.length) {
           try { blob = new Blob(chunks, { type: (recorder && recorder.mimeType) || 'audio/webm' }); } catch (e) { blob = null; }
@@ -1297,7 +1268,6 @@
       startFinish = null;
       try { finishNow(); } catch (e) { /* already finished */ }
     }
-    if (recognition) { try { recognition.stop(); } catch (e) { /* already stopped */ } }
     if (micStream) {
       micStream.getTracks().forEach(function (tr) { tr.stop(); });
       micStream = null;
@@ -1420,11 +1390,25 @@
     if (close) { try { close.click(); } catch (e) { /* already closed */ } }
   }
 
-  // --- wake word: one page-level listener that keeps itself alive --------------
-  // It is armed from mount(), so it lives outside the panel and keeps running with the
-  // panel closed. Every way a phone can drop the recogniser puts it back.
+  // --- hands free: one microphone stream, speech segments, server transcript -----
+  // The browser's own speech recognition chimes every time it restarts and loops on
+  // some phones, so this page never uses it. One getUserMedia stream stays open, so
+  // the phone shows one steady microphone icon instead of a blinking one. A level
+  // meter finds where he speaks, MediaRecorder keeps the audio, and only that piece
+  // is sent to the server to be transcribed.
+  var HANDS = {
+    on: false, opening: false, stream: null, ctx: null, analyser: null, rec: null,
+    buf: null, header: null, chunks: [], index: 0, segFrom: 0, spoke: false,
+    quietSince: 0, segStart: 0, busy: false, timer: null, phase: 'wait',
+    phaseUntil: 0, peak: 0, lastMs: 0
+  };
+  var SPEECH_PEAK = 6;      // level that counts as speech
+  var SEG_SILENCE_MS = 800; // quiet this long and the sentence is over
+  var SEG_MAX_MS = 9000;    // never record longer than this
+  var SEG_MIN_MS = 220;     // shorter than this was a knock, not a word
+  var PREROLL_CHUNKS = 2;   // keep the 400 ms before the first word
+  var KEEP_CHUNKS = 16;     // rolling buffer while waiting for speech
   var wakeRestartTimer = null;
-  var wakeTurnActive = false;
 
   function micPermissionState() {
     return new Promise(function (resolve) {
@@ -1440,196 +1424,261 @@
   // Say which failure it was, and only call the microphone blocked when it really is.
   function wakeNoteForError(why) {
     if (why === 'audio-capture') { wakeNoteKey = 'wakeNoDevice'; relabel(); return; }
-    if (why === 'network') { wakeNoteKey = 'wakeNetwork'; relabel(); return; }
-    if (why === 'not-allowed' || why === 'service-not-allowed') {
-      micPermissionState().then(function (state) {
-        if (state === 'granted') {
-          wakeNoteKey = 'wakeService';
-          relabel();
-          wakeArmSoon(2000);
-          return;
-        }
-        wakeOn = false;
-        wakeNoteKey = state === 'denied' ? 'wakeDenied' : 'wakeTap';
-        if (wakeToggle) wakeToggle.checked = wakeWanted;
-        relabel();
-      });
+    if (why === 'not-allowed' || why === 'service-not-allowed' || why === 'security') {
+      wakeNoteKey = 'wakeDenied';
+      relabel();
       return;
     }
     wakeNoteKey = 'wakeService';
     relabel();
   }
 
-  function wakeClearTimer() {
-    if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
-  }
-
-  function wakeArmSoon(delay) {
-    wakeClearTimer();
-    wakeRestartTimer = setTimeout(armWake, delay);
-  }
-
-  // Quiet by default: the wake word only listens while the page is in front and the
-  // panel is open, so nothing holds the microphone in the background.
   function panelOpen() {
     return !!panel && !panel.hidden && !!document.getElementById('chatWindow') &&
       document.getElementById('chatWindow').hidden === false;
   }
 
   function wakeShouldRun() {
-    return voiceMode === 'hands' && wakeWanted && !wakeTurnActive && !speaking &&
-      document.visibilityState === 'visible';
+    return voiceMode === 'hands' && wakeWanted && document.visibilityState === 'visible';
   }
 
-  function wakeStopListening() {
-    wakeClearTimer();
-    if (wakeRec) {
-      var old = wakeRec;
-      wakeRec = null;
-      old.onend = null;
-      old.onresult = null;
-      old.onerror = null;
+  // Nothing to tear down any more: the stream itself is the listener.
+  function wakeStopListening() { /* the open stream is the listener */ }
+
+  function wakeArmSoon(delay) {
+    clearTimeout(wakeRestartTimer);
+    wakeRestartTimer = setTimeout(armWake, delay || 200);
+  }
+
+  function armWake() { handsEnsure(); }
+
+  function handsPhaseSet(phase) {
+    HANDS.phase = phase;
+    HANDS.phaseUntil = phase === 'command' ? Date.now() + 9000 : 0;
+    relabel();
+  }
+
+  function handsPeak() {
+    if (!HANDS.analyser) return 0;
+    if (!HANDS.buf) HANDS.buf = new Uint8Array(HANDS.analyser.fftSize);
+    HANDS.analyser.getByteTimeDomainData(HANDS.buf);
+    var peak = 0;
+    for (var i = 0; i < HANDS.buf.length; i++) {
+      var v = Math.abs(HANDS.buf[i] - 128);
+      if (v > peak) peak = v;
+    }
+    return peak;
+  }
+
+  function handsEnsure() {
+    if (!wakeShouldRun()) { handsStop(); return; }
+    if (HANDS.on || HANDS.opening) return;
+    handsOpen();
+  }
+
+  async function handsOpen() {
+    if (HANDS.opening || HANDS.on) return;
+    HANDS.opening = true;
+    var stream = null;
+    try {
+      stream = await openStream();
+    } catch (e) {
+      HANDS.opening = false;
+      var name = (e && e.name) || '';
+      wakeNoteForError(name === 'NotAllowedError' || name === 'SecurityError' ? 'not-allowed'
+        : (name === 'NotFoundError' || name === 'OverconstrainedError' ? 'audio-capture' : 'service'));
+      wakeArmSoon(4000);
+      return;
+    }
+    HANDS.opening = false;
+    if (!wakeShouldRun()) {
+      try { stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) { /* already stopped */ }
+      return;
+    }
+    HANDS.stream = stream;
+    wakeNoteKey = '';
+    HANDS.chunks = [];
+    HANDS.index = 0;
+    HANDS.header = null;
+    HANDS.spoke = false;
+    HANDS.quietSince = 0;
+    HANDS.segStart = 0;
+    HANDS.busy = false;
+    // The meter only decides where a sentence starts and ends. The recorder runs the
+    // whole time, so the words before the level rises are still in the upload.
+    var AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      try {
+        HANDS.ctx = new AudioCtx();
+        if (HANDS.ctx.state === 'suspended' && HANDS.ctx.resume) {
+          try { await HANDS.ctx.resume(); } catch (e) { /* stays suspended */ }
+        }
+        HANDS.analyser = HANDS.ctx.createAnalyser();
+        HANDS.analyser.fftSize = 1024;
+        HANDS.ctx.createMediaStreamSource(stream).connect(HANDS.analyser);
+      } catch (e) { HANDS.analyser = null; }
+    }
+    try {
+      var rec = null;
+      try {
+        rec = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 24000 });
+      } catch (e) {
+        rec = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+      }
+      rec.ondataavailable = function (e) {
+        if (!e.data || !e.data.size) return;
+        if (!HANDS.header) HANDS.header = e.data;
+        HANDS.index++;
+        HANDS.chunks.push({ i: HANDS.index, data: e.data });
+        if (HANDS.chunks.length > KEEP_CHUNKS * 2) handsPrune();
+      };
+      rec.start(200);
+      HANDS.rec = rec;
+    } catch (e) {
+      HANDS.rec = null;
+    }
+    HANDS.on = true;
+    clearInterval(HANDS.timer);
+    HANDS.timer = setInterval(handsTick, 100);
+    handsPhaseSet('wait');
+  }
+
+  function handsPrune() {
+    var keepFrom = HANDS.index - KEEP_CHUNKS;
+    var kept = [];
+    for (var i = 0; i < HANDS.chunks.length; i++) {
+      if (HANDS.chunks[i].i >= keepFrom) kept.push(HANDS.chunks[i]);
+    }
+    HANDS.chunks = kept;
+  }
+
+  function handsStop() {
+    clearInterval(HANDS.timer);
+    HANDS.timer = null;
+    HANDS.on = false;
+    HANDS.opening = false;
+    HANDS.spoke = false;
+    HANDS.quietSince = 0;
+    HANDS.segStart = 0;
+    HANDS.busy = false;
+    if (HANDS.rec) {
+      var old = HANDS.rec;
+      HANDS.rec = null;
+      old.ondataavailable = null;
       try { old.stop(); } catch (e) { /* already stopped */ }
     }
+    HANDS.chunks = [];
+    HANDS.header = null;
+    if (HANDS.ctx && HANDS.ctx.close) { try { HANDS.ctx.close(); } catch (e) { /* already closed */ } }
+    HANDS.ctx = null;
+    HANDS.analyser = null;
+    HANDS.buf = null;
+    if (HANDS.stream) {
+      try { HANDS.stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) { /* already stopped */ }
+      HANDS.stream = null;
+    }
+    if (HANDS.phase !== 'wait') handsPhaseSet('wait');
+    relabel();
   }
 
-  var ambientState = 'wait';
-  var ambientText = '';
-  var ambientInterim = '';
-  var ambientTimer = null;
-
-  function ambientArm(ms) {
-    clearTimeout(ambientTimer);
-    ambientTimer = setTimeout(ambientFinish, ms);
-  }
-
-  function ambientFinish() {
-    clearTimeout(ambientTimer);
-    if (ambientState !== 'command') return;
-    var said = (ambientText + ' ' + ambientInterim).replace(/\s+/g, ' ').trim();
-    ambientState = 'wait';
-    ambientText = '';
-    ambientInterim = '';
-    if (said.length < 2) {
-      talkLine(t().hintHands);
-      relabel();
+  function handsTick() {
+    if (!HANDS.on) return;
+    var now = Date.now();
+    if (HANDS.phase === 'command' && HANDS.phaseUntil && now > HANDS.phaseUntil) handsPhaseSet('wait');
+    // Our own voice comes back through the microphone: never take it as a command.
+    if (speaking || HANDS.busy) {
+      HANDS.spoke = false;
+      HANDS.quietSince = 0;
+      HANDS.segStart = 0;
       return;
     }
-    handleSaid(said);
+    var peak = handsPeak();
+    HANDS.peak = peak;
+    if (peak > SPEECH_PEAK) {
+      if (!HANDS.spoke) {
+        HANDS.spoke = true;
+        HANDS.segStart = now;
+        HANDS.segFrom = Math.max(1, HANDS.index - PREROLL_CHUNKS);
+        if (HANDS.phase === 'command') talkLine(t().listening);
+      }
+      HANDS.quietSince = 0;
+    } else if (HANDS.spoke) {
+      if (!HANDS.quietSince) HANDS.quietSince = now;
+      if (now - HANDS.quietSince >= SEG_SILENCE_MS) handsSegmentDone();
+    }
+    if (HANDS.spoke && HANDS.segStart && now - HANDS.segStart > SEG_MAX_MS) handsSegmentDone();
   }
 
-  function armWake() {
-    if (!wakeShouldRun()) return;
-    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      wakeOn = false;
-      wakeNoteKey = 'wakeBlocked';
-      if (wakeToggle) wakeToggle.checked = wakeWanted;
-      relabel();
-      setStatus();
+  function handsSegmentDone() {
+    var now = Date.now();
+    var spokeFor = HANDS.segStart ? now - HANDS.segStart : 0;
+    var from = HANDS.segFrom || 1;
+    HANDS.spoke = false;
+    HANDS.quietSince = 0;
+    HANDS.segStart = 0;
+    if (spokeFor < SEG_MIN_MS) return;
+    var parts = [];
+    if (HANDS.header) parts.push(HANDS.header);
+    for (var i = 0; i < HANDS.chunks.length; i++) {
+      if (HANDS.chunks[i].i >= from) parts.push(HANDS.chunks[i].data);
+    }
+    handsPrune();
+    if (!parts.length) return;
+    var blob = null;
+    try { blob = new Blob(parts, { type: (HANDS.rec && HANDS.rec.mimeType) || 'audio/webm' }); } catch (e) { blob = null; }
+    if (!blob || blob.size < 1200) return;
+    handsUpload(blob);
+  }
+
+  async function handsUpload(blob) {
+    HANDS.busy = true;
+    var started = Date.now();
+    if (HANDS.phase === 'command') talkLine(t().transcribing);
+    var base64 = null;
+    try { base64 = await blobToBase64(blob); } catch (e) { base64 = null; }
+    var reply = null;
+    if (base64) {
+      try {
+        var response = await fetch('/api/ai/voice/audio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ audio: base64, mime: blob.type || 'audio/webm', lang: LANG })
+        });
+        reply = await response.json();
+      } catch (e) { reply = null; }
+    }
+    HANDS.busy = false;
+    HANDS.lastMs = Date.now() - started;
+    var heard = (reply && reply.heard ? String(reply.heard) : '').trim();
+    if (!heard) { relabel(); return; }
+    return handsAct(heard);
+  }
+
+  function stripWake(text) {
+    return String(text || '')
+      .replace(/\bhey\s+find\s*it\b/gi, ' ')
+      .replace(/\bfind\s*it\b/gi, ' ')
+      .replace(/فايند\s*ايت/g, ' ')
+      .replace(/فيند\s*ايت/g, ' ')
+      .replace(/فايندت/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // The wake phrase opens the assistant; anything said while it is open is a command.
+  function handsAct(heard) {
+    var hasWake = isWakePhrase(heard);
+    var rest = hasWake ? stripWake(heard) : '';
+    if (HANDS.phase === 'wait') {
+      if (!hasWake) { relabel(); return; }
+      if (rest.length >= 2) { wakeHeard(false); return handleSaid(rest); }
+      wakeHeard(true);
       return;
     }
-    if (wakeRec) return;
-    var rec = new Recognition();
-    wakeRec = rec;
-    rec.lang = LANG_TAGS[LANG];
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.onresult = function (event) {
-      wakeEnds = 0;
-      // Our own voice would come back through the mic; never act on it.
-      if (speaking) return;
-      var finalTxt = '';
-      var interimTxt = '';
-      var said = '';
-      for (var i = event.resultIndex || 0; i < event.results.length; i++) {
-        var alt = (event.results[i][0] && event.results[i][0].transcript) || '';
-        said += alt + ' ';
-        if (event.results[i].isFinal) finalTxt += ' ' + alt;
-        else interimTxt += alt;
-      }
-      if (voiceMode === 'hands') {
-        if (ambientState === 'wait') {
-          if (isWakePhrase(said)) {
-            ambientState = 'command';
-            ambientText = '';
-            ambientInterim = '';
-            wakeErrors = 0;
-            wakeHeard();
-            ambientArm(6000);
-          }
-          return;
-        }
-        // Already asked: keep collecting the command in the same session.
-        ambientText += finalTxt;
-        ambientInterim = interimTxt;
-        var shown = (ambientText + ' ' + ambientInterim).replace(/\s+/g, ' ').trim();
-        if (shown) talkLine(shown);
-        ambientArm(1500);
-        return;
-      }
-      var last = event.results[event.results.length - 1];
-      var finalNow = !!(last && last.isFinal);
-      if (isWakePhrase(said)) {
-        wakeErrors = 0;
-        wakeTurnActive = true;
-        wakeStopListening();
-        wakeHeard();
-        return;
-      }
-      // The panel is open and he is talking to it: take what he said as the command.
-      if (finalNow && panelOpen() && said.trim().length > 1) {
-        wakeErrors = 0;
-        wakeTurnActive = true;
-        wakeStopListening();
-        handleSaid(said.trim());
-      }
-    };
-    rec.onerror = function (event) {
-      var why = (event && event.error) || '';
-      if (wakeRec === rec) wakeRec = null;
-      wakeErrors++;
-      wakeNoteForError(why);
-      if ((why === 'not-allowed' || why === 'service-not-allowed') && wakeOn === false) {
-        setStatus();
-        return;
-      }
-      var wait = Math.min(4000, 300 * Math.pow(1.6, Math.min(wakeErrors, 6)));
-      wakeArmSoon(wait);
-    };
-    rec.onend = function () {
-      if (wakeRec === rec) wakeRec = null;
-      if (voiceMode === 'hands') {
-        // Keep the session alive across turns: restart straight away, quietly.
-        wakeEnds++;
-        var quick = wakeEnds > 3 ? 800 : 120;
-        wakeArmSoon(quick);
-        return;
-      }
-      wakeEnds++;
-      var wait = Math.min(8000, 800 * Math.pow(1.5, Math.min(wakeEnds, 6)));
-      if (wakeShouldRun()) { wakeNoteKey = 'wakeListening'; relabel(); }
-      wakeArmSoon(wait);
-    };
-    try {
-      rec.start();
-      wakeOn = true;
-      wakeErrors = 0;
-      // Only a listener that is still running a moment later counts as working.
-      setTimeout(function () {
-        if (wakeRec === rec) {
-          wakeOn = true;
-          if (wakeNoteKey === 'wakeListening') { wakeNoteKey = ''; relabel(); }
-          setStatus();
-        }
-      }, 1200);
-    } catch (e) {
-      wakeRec = null;
-      wakeArmSoon(900);
-    }
-    setStatus();
+    handsPhaseSet('wait');
+    if (hasWake && rest.length >= 2) return handleSaid(rest);
+    return handleSaid(heard);
   }
-
   // Loose matching, so fast or accented speech still counts.
   function foldText(text) {
     return String(text || '')
@@ -1859,46 +1908,6 @@
     return null;
   }
 
-  // The browser's own transcript is instant and free, so the command is taken from
-  // there. The recording-and-upload path stays as the fallback when it hears nothing.
-  var cmdRec = null;
-
-  function listenOnce(langCode) {
-    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) { start(); return; }
-    wakeTurnActive = true;
-    wakeStopListening();
-    var rec = new Recognition();
-    cmdRec = rec;
-    rec.lang = LANG_TAGS[langCode || LANG] || LANG_TAGS[LANG];
-    rec.continuous = false;
-    rec.interimResults = true;
-    var done = false, partial = '';
-    function finish(text) {
-      if (done) return;
-      done = true;
-      if (cmdRec === rec) cmdRec = null;
-      var said = String(text || partial || '').trim();
-      if (said.length < 2) {
-        // Nothing usable from the browser: fall back to recording and transcribing.
-        wakeTurnActive = false;
-        start();
-        return;
-      }
-      handleSaid(said);
-    }
-    rec.onresult = function (e) {
-      partial = '';
-      for (var i = 0; i < e.results.length; i++) partial += (e.results[i][0] && e.results[i][0].transcript) || '';
-      var last = e.results[e.results.length - 1];
-      if (last && last.isFinal) finish(partial);
-    };
-    rec.onerror = function () { finish(partial); };
-    rec.onend = function () { finish(partial); };
-    try { rec.start(); } catch (e) { done = true; cmdRec = null; wakeTurnActive = false; start(); return; }
-    setTimeout(function () { if (!done) { try { rec.stop(); } catch (e) { /* already stopped */ } finish(partial); } }, 7000);
-  }
-
   // The words appear while the model is still writing them, then the action runs.
   async function streamTurn(said) {
     var resp;
@@ -1962,167 +1971,38 @@
     answerLang = detectLang(said) || LANG;
     show(t().thinking, said, '');
     var local = localCommand(said);
-    var retrying = false;
     try {
       statusEl.textContent = '';
-      if (local) { listenTries = 0; return await execute(local.action, local.params || {}); }
-      // Nothing in the dictionary: hear it again in the other two languages before
-      // giving up, because a recogniser in the wrong language mangles the sentence.
-      var next = nextListenLang();
-      if (next) { retrying = true; wakeTurnActive = true; listenOnce(next); return; }
-      listenTries = 0;
+      if (local) { return await execute(local.action, local.params || {}); }
       return await streamTurn(said);
     } catch (e) {
       return answer(t().offline);
     } finally {
       answerLang = null;
-      if (!retrying) {
-        wakeTurnActive = false;
-        if (!talkActive) talkLine(t().tapToTalk);
-        wakeArmSoon(700);
-      }
+      wakeTurnActive = false;
+      handsPhaseSet('wait');
+      if (!listening) wakeArmSoon(200);
     }
   }
 
-  // Push to talk: one continuous session per tap. It keeps the audio he already
-  // produced, restarts itself if the browser ends the session, and only acts on the
-  // whole sentence once he has been quiet for a moment.
+  // Tap to talk: one tap records one sentence and the server transcribes it.
   var talkActive = false;
-  var talkRec = null;
-  var talkText = '';
-  var talkInterim = '';
-  var talkTimer = null;
-  var SILENCE_MS = 1500;
-  var GRACE_MS = 10000;
 
   function talkLine(text) {
     var el = document.querySelector('.wake-hint');
     if (el) el.textContent = text;
   }
 
-  function talkStopRec() {
-    clearTimeout(talkTimer);
-    talkTimer = null;
-    if (talkRec) {
-      var old = talkRec;
-      talkRec = null;
-      old.onend = null;
-      old.onresult = null;
-      old.onerror = null;
-      try { old.stop(); } catch (e) { /* already stopped */ }
-    }
-  }
+  function talkStart() { start(); }
+  function talkStop() { stop(); }
 
-  function talkArmSilence() {
-    clearTimeout(talkTimer);
-    talkTimer = setTimeout(talkFinish, SILENCE_MS);
-  }
-
-  // Straight after the tap he has not had a chance to speak, so give him ten quiet
-  // seconds before anything is decided.
-  function talkArmGrace() {
-    clearTimeout(talkTimer);
-    talkTimer = setTimeout(function () {
-      if (!talkActive) return;
-      talkActive = false;
-      talkStopRec();
-      talkLine(t().tapToTalk);
-      relabel();
-      wakeArmSoon(300);
-    }, GRACE_MS);
-  }
-
-  function talkFinish() {
-    if (!talkActive) return;
-    var said = (talkText + ' ' + talkInterim).replace(/\s+/g, ' ').trim();
-    talkActive = false;
-    talkStopRec();
-    talkText = '';
-    talkInterim = '';
-    if (said.length < 2) {
-      // Quietly back to waiting; never a "you did not say anything" line.
-      talkLine(t().tapToTalk);
-      relabel();
-      wakeArmSoon(300);
-      return;
-    }
-    talkLine(t().gotIt);
-    handleSaid(said);
-  }
-
-  function talkSession() {
-    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      talkActive = false;
-      start();
-      return;
-    }
-    var rec = new Recognition();
-    talkRec = rec;
-    rec.lang = LANG_TAGS[LANG];
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.onresult = function (event) {
-      var interim = '';
-      for (var i = event.resultIndex || 0; i < event.results.length; i++) {
-        var alt = event.results[i][0] && event.results[i][0].transcript;
-        if (!alt) continue;
-        if (event.results[i].isFinal) talkText += ' ' + alt;
-        else interim += alt;
-      }
-      talkInterim = interim;
-      var shown = (talkText + ' ' + interim).replace(/\s+/g, ' ').trim();
-      talkLine(shown || t().listening);
-      // Every word he says pushes the end of the sentence out again.
-      talkArmSilence();
-    };
-    rec.onerror = function (event) {
-      var why = (event && event.error) || '';
-      if (why === 'not-allowed' || why === 'service-not-allowed') {
-        talkActive = false;
-        talkStopRec();
-        wakeNoteKey = 'blocked';
-        relabel();
-        return;
-      }
-    };
-    rec.onend = function () {
-      if (talkRec === rec) talkRec = null;
-      // The phone ended the session mid-sentence: start again and keep the words.
-      if (talkActive) setTimeout(function () { if (talkActive) talkSession(); }, 120);
-    };
-    try {
-      rec.start();
-    } catch (e) {
-      setTimeout(function () { if (talkActive) talkSession(); }, 200);
-    }
-  }
-
-  function talkStart() {
-    if (talkActive) { talkStop(); return; }
-    talkActive = true;
-    talkText = '';
-    talkInterim = '';
-    wakeStopListening();
-    talkLine(t().listening);
-    talkSession();
-    talkArmGrace();
-  }
-
-  function talkStop() {
-    talkActive = false;
-    talkStopRec();
-    talkText = '';
-    talkInterim = '';
-    talkLine(t().tapToTalk);
-  }
-
-  function wakeHeard() {
-    // Show it first so the panel reacts the instant the phrase lands, then speak.
+  function wakeHeard(withVoice) {
+    // The panel reacts the instant the phrase lands, then the short line is spoken
+    // while the same microphone keeps listening for the command.
     openPanel(true);
     show(t().wakeHeard, '', '');
-    speak(t().wakeHeard);
-    setTimeout(function () { if (!listening && !talkActive) talkStart(); }, 600);
+    if (withVoice !== false) speak(t().wakeHeard);
+    handsPhaseSet('command');
   }
 
   function setWake(on) {
@@ -2130,7 +2010,7 @@
     try { localStorage.setItem('fi-wake2', on ? '1' : '0'); } catch (e) { /* private mode */ }
     wakeNoteKey = '';
     if (on) { wakeTurnActive = false; armWake(); }
-    else { wakeStopListening(); wakeOn = false; }
+    else { handsStop(); wakeOn = false; }
     if (wakeToggle) wakeToggle.checked = on;
     relabel();
     setStatus();
@@ -2160,7 +2040,7 @@
     if (micBtn) micBtn.addEventListener('click', markOpened);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') wakeArmSoon(400);
-      else wakeStopListening();
+      else handsStop();
     });
     window.addEventListener('pageshow', function () { wakeArmSoon(500); });
     window.addEventListener('focus', function () {
@@ -2179,9 +2059,20 @@
     if (!localStorage.getItem('fi-voice-lang')) LANG = siteLang();
     if (!document.getElementById('voiceBtn')) buildUi();
     relabel();
+    // Hands free starts on its own: nothing to tap. The stream opens while the page is
+    // in front and closes when it is not.
+    if (wakeWanted) wakeArmSoon(600);
   }
 
-  window.FindItVoice = { run: run, start: start, stop: stop, execute: execute, mount: mount, openPanel: openPanel, wakeHeard: wakeHeard, setWake: setWake, match: localCommand };
+  window.FindItVoice = {
+    run: run, start: start, stop: stop, execute: execute, mount: mount,
+    openPanel: openPanel, wakeHeard: wakeHeard, setWake: setWake, match: localCommand,
+    isWake: isWakePhrase, stripWake: stripWake, handsStart: armWake, handsStop: handsStop,
+    hands: function () {
+      return { on: HANDS.on, phase: HANDS.phase, busy: HANDS.busy, peak: HANDS.peak,
+        lastMs: HANDS.lastMs, chunks: HANDS.index, note: wakeNoteKey };
+    }
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount);
