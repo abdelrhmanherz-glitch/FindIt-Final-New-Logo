@@ -19,6 +19,9 @@
       verified: 'Verified student',
       verifiedSoon: 'Student card check coming soon',
       cardLocked: 'Read from your student card',
+      points: 'Points',
+      pointsHint: 'One point for every item you returned to its owner.',
+      returns: 'Items returned',
       myAds: 'My ads',
       openAds: 'Open',
       resolvedAds: 'Resolved',
@@ -56,6 +59,9 @@
       verified: 'Doğrulanmış öğrenci',
       verifiedSoon: 'Öğrenci kartı doğrulaması yakında',
       cardLocked: 'Öğrenci kartınızdan okundu',
+      points: 'Puan',
+      pointsHint: 'Sahibine ulaştırdığın her eşya için bir puan.',
+      returns: 'Teslim edilen eşya',
       myAds: 'İlanlarım',
       openAds: 'Açık',
       resolvedAds: 'Bulundu',
@@ -209,7 +215,7 @@
     el('profileRoot').innerHTML =
       '<div class="profile-card">' + photo +
         '<div class="profile-meta">' +
-          '<h1>' + esc(me.name) + '</h1>' +
+          '<h1>' + esc(me.name) + '<span class="p-points" title="' + esc(t().pointsHint) + '">\u2b50 ' + (me.points || 0) + ' ' + esc(t().points) + '</span></h1>' +
           '<p>' + esc(me.email) + '</p>' +
           '<div class="profile-facts">' +
             '<span><b>' + esc(t().studentNo) + '</b>' + esc(me.studentNo || t().noStudentNo) + (me.cardVerified ? ' &#10003;' : '') + '</span>' +
@@ -227,6 +233,8 @@
         '</div>' +
       '</div>' +
       '<div class="profile-stats">' +
+        '<div class="profile-stat p-points-card" title="' + esc(t().pointsHint) + '"><strong>\u2b50 ' + (me.points || 0) + '</strong><small>' + esc(t().points) + '</small></div>' +
+        '<div class="profile-stat"><strong>' + (me.returns || 0) + '</strong><small>' + esc(t().returns) + '</small></div>' +
         '<div class="profile-stat"><strong>' + mine.length + '</strong><small>' + esc(t().myAds) + '</small></div>' +
         '<div class="profile-stat"><strong>' + open + '</strong><small>' + esc(t().openAds) + '</small></div>' +
         '<div class="profile-stat"><strong>' + resolved + '</strong><small>' + esc(t().resolvedAds) + '</small></div>' +
