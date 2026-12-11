@@ -68,6 +68,7 @@ function systemPrompt(lang) {
     '- When a description is vague, ask one short question about the colour, the place or the date before searching again. Use ask_user for that question.',
     '- When the person wants to post a report, collect the item, lost or found, a category, the place, a short description and an email or phone, then call create_listing.',
     '- Keep replies short: two sentences at most, then the list of reports does the talking.',
+    '- Never say a report was published unless create_listing returned ok:true. If it returned an error, say what is missing and ask for it.',
     lang ? '- The interface language is ' + lang + '.' : ''
   ].filter(Boolean).join('\n');
 }
@@ -179,11 +180,11 @@ async function createListing(db, deps, user, args) {
   return { ok: true, listing: listingView(db, item), matches: vision.matchesFor(db, item, MAX_LISTINGS).map(r => listingView(db, r.item, { score: r.matchScore, reason: r.matchReason })) };
 }
 
-function runTool(db, deps, user, name, args) {
+async function runTool(db, deps, user, name, args) {
   try {
     if (name === 'search_listings') return { listings: searchListings(db, args) };
     if (name === 'get_listing') return getListing(db, user, args && args.id);
-    if (name === 'create_listing') return createListing(db, deps, user, args || {});
+    if (name === 'create_listing') return await createListing(db, deps, user, args || {});
     return { ok: false, error: 'Unknown tool' };
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : 'tool failed' };
@@ -255,7 +256,7 @@ async function answer(db, deps, user, body) {
     contents.push({ role: 'model', parts: out.parts });
     const responses = [];
     for (const call of out.calls) {
-      const result = runTool(db, deps, user, call.name, call.args);
+      const result = await runTool(db, deps, user, call.name, call.args);
       if (result && result.listings) listings = result.listings;
       if (result && result.ok && result.listing && call.name === 'create_listing') {
         created = result.listing;
