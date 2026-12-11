@@ -366,6 +366,8 @@
       '.voice-panel .hint,.voice-panel .shortcut{display:none!important}',
       '.voice-panel .wake-hint{display:block;font-size:11px;opacity:.6;margin:2px 0 4px}',
       '.voice-panel .langs button{min-width:36px;font-weight:700}',
+      '.chat-header .langs button{background:rgba(255,255,255,.10)!important;color:#dbe7ff!important;border:1px solid rgba(255,255,255,.30)!important;font-weight:600!important;opacity:.85!important}',
+      '.chat-header .langs button.on{background:#0f9d58!important;color:#ffffff!important;border-color:#0f9d58!important;font-weight:800!important;opacity:1!important;box-shadow:0 0 0 2px rgba(15,157,88,.35)!important}',
       '.voice-panel .panel-mic{padding:8px 9px}'
     ].join('');
     document.head.appendChild(style);
@@ -593,14 +595,22 @@
     panel.style.setProperty('bottom', clear + 'px', 'important');
   }
 
+  var streamBubble = null;
+
   function addBubble(text, who) {
     var log = document.getElementById('chatLog');
-    if (!log || !text) return;
+    if (!log) return null;
     var bubble = document.createElement('div');
     bubble.className = 'chat-bubble fi-' + who;
-    bubble.textContent = text;
+    bubble.textContent = text || '';
     log.appendChild(bubble);
     try { log.scrollTop = log.scrollHeight; } catch (e) { /* not scrollable */ }
+    return bubble;
+  }
+
+  function scrollLog() {
+    var log = document.getElementById('chatLog');
+    if (log) { try { log.scrollTop = log.scrollHeight; } catch (e) { /* not scrollable */ } }
   }
 
   function show(status, heard, reply) {
@@ -687,7 +697,13 @@
   }
 
   function answer(text) {
-    addBubble(text, 'bot');
+    if (streamBubble) {
+      streamBubble.textContent = text;
+      streamBubble = null;
+      scrollLog();
+    } else {
+      addBubble(text, 'bot');
+    }
     // Keep this turn's transcript on screen; it is only cleared when a new turn starts.
     lastHeard = '';
     if (retryBtn) retryBtn.hidden = true;
@@ -1497,6 +1513,52 @@
     setTimeout(function () { if (!done) { try { rec.stop(); } catch (e) { /* already stopped */ } finish(partial); } }, 7000);
   }
 
+  // The words appear while the model is still writing them, then the action runs.
+  async function streamTurn(said) {
+    var resp;
+    try {
+      resp = await fetch('/api/ai/voice/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: said, lang: answerLang || LANG })
+      });
+    } catch (e) {
+      return run(said);
+    }
+    if (!resp || !resp.ok || !resp.body || !resp.body.getReader) return run(said);
+    var reader = resp.body.getReader();
+    var dec = new TextDecoder();
+    var buf = '', shown = '', final = null;
+    streamBubble = addBubble('', 'bot');
+    try {
+      for (;;) {
+        var step = await reader.read();
+        if (step.done) break;
+        buf += dec.decode(step.value, { stream: true });
+        var cut;
+        while ((cut = buf.indexOf('\n\n')) >= 0) {
+          var line = buf.slice(0, cut).replace(/^data:\s*/, '').trim();
+          buf = buf.slice(cut + 2);
+          if (!line) continue;
+          var msg = null;
+          try { msg = JSON.parse(line); } catch (e) { continue; }
+          if (msg.delta) {
+            shown += msg.delta;
+            if (streamBubble) streamBubble.textContent = shown;
+            scrollLog();
+          }
+          if (msg.done) final = msg;
+        }
+      }
+    } catch (e) { /* fall back below */ }
+    if (!final || !final.action || final.action === 'unknown') {
+      if (streamBubble) { streamBubble.remove(); streamBubble = null; }
+      return run(said);
+    }
+    if (final.reply && streamBubble) { streamBubble.textContent = final.reply; scrollLog(); }
+    return execute(final.action, final.params || {});
+  }
+
   async function handleSaid(said) {
     lastHeard = said;
     answerLang = detectLang(said) || LANG;
@@ -1505,7 +1567,7 @@
     try {
       statusEl.textContent = '';
       if (local) return await execute(local.action, local.params || {});
-      return await run(said);
+      return await streamTurn(said);
     } catch (e) {
       return answer(t().offline);
     } finally {
@@ -1516,10 +1578,10 @@
   }
 
   function wakeHeard() {
-    // Say it first: instant proof that the wake word landed, before any transcription.
-    speak(t().wakeHeard);
+    // Show it first so the panel reacts the instant the phrase lands, then speak.
     openPanel(true);
     show(t().wakeHeard, '', '');
+    speak(t().wakeHeard);
     setTimeout(function () { if (!listening && !cmdRec) listenOnce(); }, 600);
   }
 
