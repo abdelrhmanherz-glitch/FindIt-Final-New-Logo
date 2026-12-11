@@ -61,6 +61,7 @@ async function realAIChatInner(req,res,db){
   return json(res,200,{reply:busy});
 }
 async function api(req,res,url){const route=url.pathname;try{let db;try{db=load()}catch(le){const err=new Error('Database unavailable');err.cause=le;throw err}const user=auth.current(req,db);const bgSave=bgSaver(db);if(await require('./proofs')(route,req,res,db,{json,body,save,bgSave,crypto,user,activity}))return;
+if(await require('./points')(route,req,res,db,{json,body,save,bgSave,crypto,user,activity}))return;
 if(await require('./alerts')(route,req,res,db,{json,body,save,bgSave,crypto,user,activity}))return;
 if(await require('./complaints')(route,req,res,db,{json,body,save,bgSave,crypto,user,activity}))return;
 if(await require('./savedSearches')(route,req,res,db,{json,body,save,bgSave,crypto,user,activity}))return;
