@@ -15,6 +15,9 @@
       mic: 'Speak',
       listening: 'Listening...',
       tapToTalk: 'Tap the mic to talk.',
+      modeTap: 'Tap to talk',
+      modeHands: 'Hands-free in this tab',
+      hintHands: 'Say "Hey FindIt" while this page is in front.',
       gotIt: 'Got it.',
       heardNothing: 'I did not hear anything. Tap the mic and talk.',
       thinking: 'Working on it...',
@@ -108,6 +111,9 @@
       mic: 'Konuş',
       listening: 'Dinliyorum...',
       tapToTalk: 'Konuşmak için mikrofona dokun.',
+      modeTap: 'Dokunarak konuş',
+      modeHands: 'Bu sekmede serbest',
+      hintHands: 'Bu sayfa açıkken "Hey FindIt" de.',
       gotIt: 'Anladım.',
       heardNothing: 'Bir şey duymadım. Mikrofona dokunup konuş.',
       thinking: 'Bakıyorum...',
@@ -201,6 +207,9 @@
       mic: 'تحدث',
       listening: 'أستمع...',
       tapToTalk: 'اضغط الميكروفون لتتكلم.',
+      modeTap: 'اضغط لتتكلم',
+      modeHands: 'بدون يد في هذا التبويب',
+      hintHands: 'قل "Hey FindIt" وهذه الصفحة مفتوحة.',
       gotIt: 'فهمت.',
       heardNothing: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم.',
       thinking: 'لحظة...',
@@ -339,6 +348,10 @@
   // The answer follows the language he typed or spoke. The panel's own language
   // is only the fallback when the sentence itself gives no clue.
   var answerLang = null;
+  // How the microphone is opened: 'tap' (default, mic off until he taps) or 'hands'
+  // (wake word while this tab is in front).
+  var voiceMode = 'hands';
+  try { voiceMode = localStorage.getItem('fi-voice-mode') === 'tap' ? 'tap' : 'hands'; } catch (e) { voiceMode = 'hands'; }
 
   function detectLang(text) {
     var s = String(text || '');
@@ -419,6 +432,8 @@
       '#chatWindow #chatOptions>*{flex:0 0 auto!important;white-space:nowrap!important;font-size:12px!important;padding:5px 10px!important;border-radius:999px!important}',
       '.voice-panel .hint,.voice-panel .shortcut{display:none!important}',
       '.voice-panel .wake-hint{display:block;font-size:11px;opacity:.6;margin:2px 0 4px}',
+      '.voice-panel .mode-btn{display:inline-block;margin:0 0 4px;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#e6efff;font-size:11px;cursor:pointer}',
+      '.voice-panel .mode-btn.hands{background:#0f9d58;border-color:#0f9d58;color:#fff;font-weight:700}',
       '.voice-panel .langs button{min-width:36px;font-weight:700}',
       '.chat-header .langs button{background:rgba(255,255,255,.10)!important;color:#dbe7ff!important;border:1px solid rgba(255,255,255,.30)!important;font-weight:600!important;opacity:.85!important}',
       '.chat-header .langs button.on{background:#0f9d58!important;color:#ffffff!important;border-color:#0f9d58!important;font-weight:800!important;opacity:1!important;box-shadow:0 0 0 2px rgba(15,157,88,.35)!important}',
@@ -446,6 +461,7 @@
         '<button type="button" data-lang="tr" title="Türkçe" aria-label="Türkçe">Tü</button>' +
         '<button type="button" data-lang="en" title="English" aria-label="English">E</button>' +
       '</div>' +
+      '<button class="mode-btn" type="button"></button>' +
       '<label class="wake"><input type="checkbox" class="wake-toggle"><span class="wake-label"></span></label>' +
       '<small class="wake-hint"></small>' +
       '<p class="status"></p>' +
@@ -464,6 +480,16 @@
     wakeToggle = panel.querySelector('.wake-toggle');
     shortcutEl = panel.querySelector('.shortcut');
     wakeToggle.addEventListener('change', function () { setWake(wakeToggle.checked); });
+    var modeBtnEl = panel.querySelector('.mode-btn');
+    if (modeBtnEl) {
+      modeBtnEl.addEventListener('click', function () {
+        voiceMode = voiceMode === 'hands' ? 'tap' : 'hands';
+        try { localStorage.setItem('fi-voice-mode', voiceMode); } catch (e) { /* private mode */ }
+        if (voiceMode === 'hands') { wakeNoteKey = ''; armWake(); }
+        else { wakeStopListening(); }
+        relabel();
+      });
+    }
     panelMic = document.createElement('button');
     panelMic.type = 'button';
     panelMic.className = 'panel-mic';
@@ -518,7 +544,17 @@
     micBtn.title = labels.mic;
     micBtn.setAttribute('aria-label', labels.title);
     var wakeHintEl = panel.querySelector('.wake-hint');
-    if (wakeHintEl) wakeHintEl.textContent = (wakeNoteKey && labels[wakeNoteKey]) || (talkActive ? labels.listening : labels.tapToTalk);
+    if (wakeHintEl) {
+      wakeHintEl.textContent = (wakeNoteKey && labels[wakeNoteKey]) ||
+        (talkActive || (voiceMode === 'hands' && ambientState === 'command') ? labels.listening
+          : (voiceMode === 'hands' ? labels.hintHands : labels.tapToTalk));
+    }
+    var modeBtn = panel && panel.querySelector('.mode-btn');
+    if (modeBtn) {
+      modeBtn.textContent = (voiceMode === 'hands' ? labels.modeHands : labels.modeTap);
+      modeBtn.className = 'mode-btn' + (voiceMode === 'hands' ? ' hands' : '');
+      modeBtn.setAttribute('aria-label', voiceMode === 'hands' ? labels.modeHands : labels.modeTap);
+    }
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', labels.close);
     if (askInput) askInput.setAttribute('aria-label', labels.ask);
@@ -733,8 +769,9 @@
     var text = speechQueue.shift();
     if (!text) { speaking = false; wakeArmSoon(400); return; }
     speaking = true;
-    // The assistant's own voice would be picked up by the wake listener.
-    wakeStopListening();
+    // In hands-free the session stays alive and simply ignores our own voice;
+    // in tap mode the mic is handed back while the assistant speaks.
+    if (voiceMode !== 'hands') wakeStopListening();
     try {
       if (!ttsReady) loadVoices();
       if (!ttsReady) {
@@ -1440,8 +1477,8 @@
   }
 
   function wakeShouldRun() {
-    return wakeWanted && panelUsed && !wakeTurnActive && !speaking &&
-      document.visibilityState === 'visible' && !panelOpen();
+    return voiceMode === 'hands' && wakeWanted && !wakeTurnActive && !speaking &&
+      document.visibilityState === 'visible';
   }
 
   function wakeStopListening() {
@@ -1454,6 +1491,31 @@
       old.onerror = null;
       try { old.stop(); } catch (e) { /* already stopped */ }
     }
+  }
+
+  var ambientState = 'wait';
+  var ambientText = '';
+  var ambientInterim = '';
+  var ambientTimer = null;
+
+  function ambientArm(ms) {
+    clearTimeout(ambientTimer);
+    ambientTimer = setTimeout(ambientFinish, ms);
+  }
+
+  function ambientFinish() {
+    clearTimeout(ambientTimer);
+    if (ambientState !== 'command') return;
+    var said = (ambientText + ' ' + ambientInterim).replace(/\s+/g, ' ').trim();
+    ambientState = 'wait';
+    ambientText = '';
+    ambientInterim = '';
+    if (said.length < 2) {
+      talkLine(t().hintHands);
+      relabel();
+      return;
+    }
+    handleSaid(said);
   }
 
   function armWake() {
@@ -1475,10 +1537,36 @@
     rec.interimResults = true;
     rec.onresult = function (event) {
       wakeEnds = 0;
+      // Our own voice would come back through the mic; never act on it.
+      if (speaking) return;
+      var finalTxt = '';
+      var interimTxt = '';
       var said = '';
       for (var i = event.resultIndex || 0; i < event.results.length; i++) {
-        said += (event.results[i][0] && event.results[i][0].transcript) || '';
-        said += ' ';
+        var alt = (event.results[i][0] && event.results[i][0].transcript) || '';
+        said += alt + ' ';
+        if (event.results[i].isFinal) finalTxt += ' ' + alt;
+        else interimTxt += alt;
+      }
+      if (voiceMode === 'hands') {
+        if (ambientState === 'wait') {
+          if (isWakePhrase(said)) {
+            ambientState = 'command';
+            ambientText = '';
+            ambientInterim = '';
+            wakeErrors = 0;
+            wakeHeard();
+            ambientArm(6000);
+          }
+          return;
+        }
+        // Already asked: keep collecting the command in the same session.
+        ambientText += finalTxt;
+        ambientInterim = interimTxt;
+        var shown = (ambientText + ' ' + ambientInterim).replace(/\s+/g, ' ').trim();
+        if (shown) talkLine(shown);
+        ambientArm(1500);
+        return;
       }
       var last = event.results[event.results.length - 1];
       var finalNow = !!(last && last.isFinal);
@@ -1511,7 +1599,13 @@
     };
     rec.onend = function () {
       if (wakeRec === rec) wakeRec = null;
-      // Each session Chrome ends costs it a start sound, so wait longer every time.
+      if (voiceMode === 'hands') {
+        // Keep the session alive across turns: restart straight away, quietly.
+        wakeEnds++;
+        var quick = wakeEnds > 3 ? 800 : 120;
+        wakeArmSoon(quick);
+        return;
+      }
       wakeEnds++;
       var wait = Math.min(8000, 800 * Math.pow(1.5, Math.min(wakeEnds, 6)));
       if (wakeShouldRun()) { wakeNoteKey = 'wakeListening'; relabel(); }
@@ -1899,6 +1993,7 @@
   var talkInterim = '';
   var talkTimer = null;
   var SILENCE_MS = 1500;
+  var GRACE_MS = 10000;
 
   function talkLine(text) {
     var el = document.querySelector('.wake-hint');
@@ -1923,6 +2018,20 @@
     talkTimer = setTimeout(talkFinish, SILENCE_MS);
   }
 
+  // Straight after the tap he has not had a chance to speak, so give him ten quiet
+  // seconds before anything is decided.
+  function talkArmGrace() {
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(function () {
+      if (!talkActive) return;
+      talkActive = false;
+      talkStopRec();
+      talkLine(t().tapToTalk);
+      relabel();
+      wakeArmSoon(300);
+    }, GRACE_MS);
+  }
+
   function talkFinish() {
     if (!talkActive) return;
     var said = (talkText + ' ' + talkInterim).replace(/\s+/g, ' ').trim();
@@ -1931,8 +2040,9 @@
     talkText = '';
     talkInterim = '';
     if (said.length < 2) {
+      // Quietly back to waiting; never a "you did not say anything" line.
       talkLine(t().tapToTalk);
-      answer(t().heardNothing);
+      relabel();
       wakeArmSoon(300);
       return;
     }
@@ -1996,7 +2106,7 @@
     wakeStopListening();
     talkLine(t().listening);
     talkSession();
-    talkArmSilence();
+    talkArmGrace();
   }
 
   function talkStop() {
