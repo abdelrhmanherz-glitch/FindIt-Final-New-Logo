@@ -37,7 +37,7 @@
     '.home-cats-row{display:flex;flex-wrap:wrap;gap:8px}',
     '.home-cats .cat-chip{background:transparent;border:1px solid var(--border);color:inherit;padding:9px 14px;border-radius:999px;font-size:14px;cursor:pointer}',
     '.home-cats .cat-chip:hover{border-color:var(--aqua);color:var(--aqua)}',
-    '@media(max-width:760px){.hero.hero-photo{background-image:linear-gradient(180deg,rgba(5,9,18,.96) 0%,rgba(5,9,18,.90) 45%,rgba(5,9,18,.80) 100%),url("/assets/hero-campus.jpg");background-size:cover;background-position:center 45%;background-repeat:no-repeat}}',
+    '@media(max-width:760px){.hero.hero-photo{padding-bottom:18%;background-image:linear-gradient(165deg,rgba(5,9,18,.94) 0%,rgba(5,9,18,.86) 40%,rgba(5,9,18,.55) 68%,rgba(5,9,18,.22) 100%),url("/assets/hero-campus.jpg");background-size:100% 100%,cover;background-position:center center,25% 45%;background-repeat:no-repeat,no-repeat}}',
   ].join('');
 
   function injectStyle() {
