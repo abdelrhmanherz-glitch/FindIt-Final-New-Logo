@@ -55,7 +55,7 @@ module.exports = async function (route, req, res, db, h) {
       const proof = { id: crypto.randomUUID(), itemId: item.id, userId: user.id, userName: user.name, text, status: 'pending', date: new Date().toISOString() };
       db.proofs.push(proof);
       save(db);
-      require('./alerts').proofSubmitted(db, save, crypto, activity, item, proof).catch(e => console.error('alerts', e && e.message));
+      require('./alerts').proofSubmitted(db, (h && h.bgSave) || save, crypto, activity, item, proof).catch(e => console.error('alerts', e && e.message));
       json(res, 201, { ok: true });
       return true;
     }
@@ -82,7 +82,7 @@ module.exports = async function (route, req, res, db, h) {
     }
     if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
     save(db);
-    require('./alerts').proofDecided(db, save, crypto, activity, item, p, d[2] === 'accept').catch(e => console.error('alerts', e && e.message));
+    require('./alerts').proofDecided(db, (h && h.bgSave) || save, crypto, activity, item, p, d[2] === 'accept').catch(e => console.error('alerts', e && e.message));
     json(res, 200, { ok: true });
     return true;
   }
