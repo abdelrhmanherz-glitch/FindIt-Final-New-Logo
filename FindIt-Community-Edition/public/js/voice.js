@@ -50,6 +50,7 @@
       wakeOn: 'listening for "Hey FindIt"',
       wakeOff: 'wake word off',
       wakeHeard: "I'm listening",
+      wakeListening: 'Listening again…',
       wakeBlocked: 'This browser cannot listen for the wake word. The mic button still works.',
       wakeDenied: 'This site is not allowed to use the microphone. Allow it in Chrome, then tap the mic once.',
       wakeNoDevice: 'No microphone was found. Plug one in, then tap the mic once.',
@@ -124,6 +125,7 @@
       wakeOn: '"Hey FindIt" dinleniyor',
       wakeOff: 'uyandırma sözcüğü kapalı',
       wakeHeard: 'Dinliyorum',
+      wakeListening: 'Yeniden dinliyorum…',
       wakeBlocked: 'Bu tarayıcı uyandırma sözcüğünü dinleyemiyor. Mikrofon düğmesi çalışmaya devam eder.',
       wakeDenied: 'Bu site mikrofonu kullanamıyor. Chrome icinde izin ver ve mikrofona bir kez dokun.',
       wakeNoDevice: 'Mikrofon bulunamadı. Bir mikrofon bağla ve mikrofona bir kez dokun.',
@@ -198,6 +200,7 @@
       wakeOn: 'أستمع إلى "Hey FindIt"',
       wakeOff: 'كلمة التنبيه متوقفة',
       wakeHeard: 'أنا أسمع',
+      wakeListening: 'أستمع مرة أخرى…',
       wakeBlocked: 'هذا المتصفح لا يستطيع الاستماع لكلمة التنبيه. زر الميكروفون يعمل.',
       wakeDenied: 'هذا الموقع غير مسموح له باستخدام الميكروفون. اسمح به في كروم ثم اضغط الميكروفون مرة واحدة.',
       wakeNoDevice: 'لم أجد ميكروفوناً. وصّل واحداً ثم اضغط الميكروفون مرة واحدة.',
@@ -1347,9 +1350,7 @@
         said += (event.results[i][0] && event.results[i][0].transcript) || '';
         said += ' ';
       }
-      var low = said.toLowerCase();
-      if (low.indexOf('hey findit') >= 0 || low.indexOf('hey find it') >= 0 ||
-          low.indexOf('هاي فايند') >= 0 || low.indexOf('هاي فاينديت') >= 0) {
+      if (isWakePhrase(said)) {
         wakeErrors = 0;
         wakeTurnActive = true;
         wakeStopListening();
@@ -1372,7 +1373,8 @@
       if (wakeRec === rec) wakeRec = null;
       // Each session Chrome ends costs it a start sound, so wait longer every time.
       wakeEnds++;
-      var wait = Math.min(15000, 1500 * Math.pow(1.7, Math.min(wakeEnds, 6)));
+      var wait = Math.min(8000, 800 * Math.pow(1.5, Math.min(wakeEnds, 6)));
+      if (wakeShouldRun()) { wakeNoteKey = 'wakeListening'; relabel(); }
       wakeArmSoon(wait);
     };
     try {
@@ -1383,7 +1385,7 @@
       setTimeout(function () {
         if (wakeRec === rec) {
           wakeOn = true;
-          if (wakeNoteKey) { wakeNoteKey = ''; relabel(); }
+          if (wakeNoteKey === 'wakeListening') { wakeNoteKey = ''; relabel(); }
           setStatus();
         }
       }, 1200);
@@ -1394,12 +1396,131 @@
     setStatus();
   }
 
+  // Loose matching, so fast or accented speech still counts.
+  function foldText(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+      .replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
+  }
+
+  function edits(a, b) {
+    var m = a.length, n = b.length, prev = [], cur = [], i, j;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      }
+      prev = cur.slice();
+    }
+    return prev[n];
+  }
+
+  function isWakePhrase(text) {
+    var f = foldText(text);
+    if (!f) return false;
+    if (f.indexOf('findit') >= 0 || f.indexOf('heyfind') >= 0) return true;
+    if (f.indexOf('فايند') >= 0 || f.indexOf('فيند') >= 0 || f.indexOf('فايندت') >= 0) return true;
+    for (var i = 0; i + 6 <= f.length; i++) {
+      if (edits(f.slice(i, i + 6), 'findit') <= 2) return true;
+    }
+    return false;
+  }
+
+  // The phrases people actually say on this site, answered here without the server.
+  var LOCAL_PHRASES = [
+    { a: 'open_lost', w: ['lost items', 'lost', 'lost and found', 'kayip esya', 'kayip esyalar', 'kayip esyalari ac', 'kayiplar', 'kayiplari ac', 'المفقودات', 'افتح المفقودات', 'اعرض المفقودات'] },
+    { a: 'open_found', w: ['found items', 'found', 'bulunan esya', 'bulunanlar', 'bulunan esyalari ac', 'الموجودات', 'افتح الموجودات'] },
+    { a: 'open_my_ads', w: ['my ads', 'show my ads', 'open my ads', 'ilanlarim', 'ilanlarimi ac', 'ilanlarimi goster', 'إعلاناتي', 'اعلاناتي', 'افتح اعلاناتي'] },
+    { a: 'open_home', w: ['home', 'go home', 'home page', 'ana sayfa', 'ana sayfaya git', 'الرئيسية', 'الصفحة الرئيسية'] },
+    { a: 'open_explore', w: ['explore', 'items', 'listings', 'all items', 'ilanlar', 'tum ilanlar', 'الإعلانات', 'الاعلانات', 'كل الاعلانات'] },
+    { a: 'open_matching', w: ['matching', 'match', 'find possible matches', 'eslestirme', 'مطابقة', 'المطابقة'] },
+    { a: 'describe_page', w: ['where am i', 'what page is this', 'اين انا', 'ما هذه الصفحة', 'neredeyim', 'hangi sayfa'] }
+  ];
+
+  function localCommand(text) {
+    var raw = String(text || '').toLowerCase().trim();
+    var f = foldText(raw);
+    if (!f) return null;
+    for (var i = 0; i < LOCAL_PHRASES.length; i++) {
+      var words = LOCAL_PHRASES[i].w;
+      for (var j = 0; j < words.length; j++) {
+        if (f === foldText(words[j])) return { action: LOCAL_PHRASES[i].a, params: {} };
+      }
+    }
+    var m = raw.match(/^(?:search for|search|find|look for|ابحث عن|دور على|ابحث)\s+(.{2,40})$/);
+    if (!m) m = raw.match(/^(.{2,40})\s+(?:ara|bul)$/);
+    if (m) return { action: 'search_name', params: { q: m[1].trim() } };
+    return null;
+  }
+
+  // The browser's own transcript is instant and free, so the command is taken from
+  // there. The recording-and-upload path stays as the fallback when it hears nothing.
+  var cmdRec = null;
+
+  function listenOnce() {
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { start(); return; }
+    wakeTurnActive = true;
+    wakeStopListening();
+    var rec = new Recognition();
+    cmdRec = rec;
+    rec.lang = LANG_TAGS[LANG];
+    rec.continuous = false;
+    rec.interimResults = true;
+    var done = false, partial = '';
+    function finish(text) {
+      if (done) return;
+      done = true;
+      if (cmdRec === rec) cmdRec = null;
+      var said = String(text || partial || '').trim();
+      if (said.length < 2) {
+        // Nothing usable from the browser: fall back to recording and transcribing.
+        wakeTurnActive = false;
+        start();
+        return;
+      }
+      handleSaid(said);
+    }
+    rec.onresult = function (e) {
+      partial = '';
+      for (var i = 0; i < e.results.length; i++) partial += (e.results[i][0] && e.results[i][0].transcript) || '';
+      var last = e.results[e.results.length - 1];
+      if (last && last.isFinal) finish(partial);
+    };
+    rec.onerror = function () { finish(partial); };
+    rec.onend = function () { finish(partial); };
+    try { rec.start(); } catch (e) { done = true; cmdRec = null; wakeTurnActive = false; start(); return; }
+    setTimeout(function () { if (!done) { try { rec.stop(); } catch (e) { /* already stopped */ } finish(partial); } }, 7000);
+  }
+
+  async function handleSaid(said) {
+    lastHeard = said;
+    answerLang = detectLang(said) || LANG;
+    show(t().thinking, said, '');
+    var local = localCommand(said);
+    try {
+      statusEl.textContent = '';
+      if (local) return await execute(local.action, local.params || {});
+      return await run(said);
+    } catch (e) {
+      return answer(t().offline);
+    } finally {
+      answerLang = null;
+      wakeTurnActive = false;
+      wakeArmSoon(700);
+    }
+  }
+
   function wakeHeard() {
     // Say it first: instant proof that the wake word landed, before any transcription.
     speak(t().wakeHeard);
     openPanel(true);
     show(t().wakeHeard, '', '');
-    setTimeout(function () { if (!listening) start(); }, 700);
+    setTimeout(function () { if (!listening && !cmdRec) listenOnce(); }, 600);
   }
 
   function setWake(on) {
