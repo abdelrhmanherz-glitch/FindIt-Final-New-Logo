@@ -470,7 +470,9 @@
     panelMic.innerHTML = '<span aria-hidden="true">&#127908;</span>';
     panelMic.addEventListener('click', function () {
       if (listening) stop();
-      talkStart();
+      // Second tap stops and drops the turn; the silence window is what sends it.
+      if (talkActive) talkStop();
+      else talkStart();
     });
     retryBtn.addEventListener('click', function () {
       // Always record again; reusing the last sentence would repeat an old answer.
@@ -480,7 +482,8 @@
 
     micBtn.addEventListener('click', function () {
       if (listening) stop();
-      talkStart();
+      if (talkActive) talkStop();
+      else talkStart();
     });
     panel.querySelector('.close').addEventListener('click', function () {
       panel.hidden = true;
@@ -1986,7 +1989,7 @@
   }
 
   function talkStart() {
-    if (talkActive) { talkFinish(); return; }
+    if (talkActive) { talkStop(); return; }
     talkActive = true;
     talkText = '';
     talkInterim = '';
