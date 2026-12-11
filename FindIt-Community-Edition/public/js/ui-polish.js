@@ -29,7 +29,7 @@
     // The home hero photo, behind a dark overlay so the text stays readable.
     '.hero.hero-photo{background-image:linear-gradient(95deg,rgba(5,9,18,.92) 0%,rgba(5,9,18,.80) 44%,rgba(5,9,18,.46) 100%),url("/assets/hero-campus.jpg");background-size:cover;background-position:center 45%;background-repeat:no-repeat}',
     '.hero.hero-photo:after{color:#ffffff12}',
-    '@media(max-width:760px){.profile-drop{min-width:185px}.hero.hero-photo{padding-bottom:62%;background-image:linear-gradient(180deg,rgba(5,9,18,.97) 0%,rgba(5,9,18,.95) 60%,rgba(5,9,18,.12) 64%,rgba(5,9,18,.12) 100%),url("/assets/hero-campus-gate.jpg");background-size:100% 100%,100% auto;background-position:center center,center bottom;background-repeat:no-repeat,no-repeat}}',
+    '@media(max-width:760px){.profile-drop{min-width:185px}.hero.hero-photo{padding-bottom:68.9%;background-image:url("/assets/hero-campus-gate.jpg");background-size:100% auto;background-position:center top;background-repeat:no-repeat}}',
   ].join('');
 
   function injectStyle() {
