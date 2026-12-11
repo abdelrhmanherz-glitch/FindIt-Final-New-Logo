@@ -33,7 +33,8 @@ var SOCIAL_LINKS = [
     ".fi-social-copy{margin:16px 0 0;font-size:12px;color:var(--muted)}" +
     ".fi-social-mail{margin:16px 0 0;font-size:13px;color:var(--muted)}" +
     ".fi-social-mail span{display:block;margin:0 0 4px}" +
-    ".fi-social-mail a{color:var(--aqua);text-decoration:none;font-weight:600;word-break:break-all}" +
+    ".fi-social-mail a:hover,.fi-social-mail a:focus{transform:none;border-color:transparent}" +
+    ".fi-social-mail a{display:inline;width:auto;height:auto;padding:0;border:0;border-radius:0;background:none;color:var(--aqua);text-decoration:none;font-weight:600;word-break:break-word}" +
     ".fi-social-mail a:hover,.fi-social-mail a:focus{text-decoration:underline}";
   function lang() { return localStorage.getItem("fi-lang") === "tr" ? "tr" : "en"; }
   function build() {
