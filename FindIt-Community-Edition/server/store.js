@@ -33,7 +33,8 @@ function bgSaver(base) {
     let fresh;
     try { fresh = load(); } catch (e) { return save(db); }
     for (const k of GROW_LISTS) {
-      const add = ((db && db[k]) || []).filter(r => r && r.id && !seenIds[k].has(r.id));
+      const present = new Set(((fresh[k]) || []).map(r => r && r.id).filter(Boolean));
+      const add = ((db && db[k]) || []).filter(r => r && r.id && !seenIds[k].has(r.id) && !present.has(r.id));
       if (!add.length) continue;
       add.forEach(r => seenIds[k].add(r.id));
       fresh[k] = add.concat(fresh[k] || []);
@@ -43,6 +44,7 @@ function bgSaver(base) {
       const src = (db && db[k]) || {};
       for (const key of Object.keys(src)) {
         if (seenKeys[k].has(key)) continue;
+        if (fresh[k] && Object.prototype.hasOwnProperty.call(fresh[k], key)) { seenKeys[k].add(key); continue; }
         seenKeys[k].add(key);
         fresh[k] = fresh[k] || {};
         fresh[k][key] = src[key];
