@@ -13,11 +13,11 @@
     en: {
       title: 'Voice assistant',
       mic: 'Speak',
-      listening: 'Listening...',
+      listening: 'Microphone on, recording...',
       tapToTalk: 'Tap the mic to talk.',
       modeTap: 'Tap to talk',
       modeHands: 'Hands-free in this tab',
-      hintHands: 'Say "Hey FindIt" while this page is in front.',
+      hintHands: 'Microphone on. Say "Hey FindIt" while this page is in front.',
       gotIt: 'Got it.',
       heardNothing: 'I did not hear anything. Tap the mic and talk.',
       thinking: 'Working on it...',
@@ -48,7 +48,7 @@
       micReady: 'Mic ready',
       ttsOn: 'spoken replies on',
       ttsOff: 'spoken replies unavailable',
-      transcribing: 'Transcribing your recording...',
+      transcribing: 'Recording done, transcribing...',
       noSpeech: 'I did not hear anything. Tap the mic and speak right after it lights up.',
       assistant: 'FindIt Assistant',
       wakeToggle: 'Listen: Hey FindIt',
@@ -58,7 +58,7 @@
       wakeHeard: "I hear you",
       wakeListening: 'Listening again…',
       wakeBlocked: 'This browser cannot listen for the wake word. The mic button still works.',
-      wakeDenied: 'This site is not allowed to use the microphone. Allow the microphone for this site in Chrome.',
+      wakeDenied: 'Microphone blocked. Allow the microphone for this site in Chrome, then come back to this tab.',
       wakeNoDevice: 'No microphone was found. Plug one in, then tap the mic once.',
       wakeNetwork: 'The speech service could not be reached. Check the connection, then tap the mic once.',
       wakeService: 'Chrome could not reach its speech service, so the wake word is off. The mic button still works.',
@@ -113,7 +113,7 @@
       tapToTalk: 'Konuşmak için mikrofona dokun.',
       modeTap: 'Dokunarak konuş',
       modeHands: 'Bu sekmede serbest',
-      hintHands: 'Bu sayfa açıkken "Hey FindIt" de.',
+      hintHands: 'Mikrofon açık. Bu sayfa açıkken "Hey FindIt" de.',
       gotIt: 'Anladım.',
       heardNothing: 'Bir şey duymadım. Mikrofona dokunup konuş.',
       thinking: 'Bakıyorum...',
@@ -154,7 +154,7 @@
       wakeHeard: 'Seni duyuyorum',
       wakeListening: 'Yeniden dinliyorum…',
       wakeBlocked: 'Bu tarayıcı uyandırma sözcüğünü dinleyemiyor. Mikrofon düğmesi çalışmaya devam eder.',
-      wakeDenied: 'Bu site mikrofonu kullanamıyor. Chrome icinde bu site icin mikrofona izin ver.',
+      wakeDenied: 'Mikrofon engelli. Chrome icinde bu site icin mikrofona izin ver, sonra bu sekmeye don.',
       wakeNoDevice: 'Mikrofon bulunamadı. Bir mikrofon bağla ve mikrofona bir kez dokun.',
       wakeNetwork: 'Konuşma servisine ulaşılamadı. Bağlantını kontrol et ve mikrofona bir kez dokun.',
       wakeService: 'Chrome konuşma servisine ulaşamadı, uyandırma sözcüğü kapalı. Mikrofon düğmesi çalışmaya devam eder.',
@@ -209,7 +209,7 @@
       tapToTalk: 'اضغط الميكروفون لتتكلم.',
       modeTap: 'اضغط لتتكلم',
       modeHands: 'بدون يد في هذا التبويب',
-      hintHands: 'قل "Hey FindIt" وهذه الصفحة مفتوحة.',
+      hintHands: 'الميكروفون شغال. قل "Hey FindIt" وهذه الصفحة مفتوحة.',
       gotIt: 'فهمت.',
       heardNothing: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم.',
       thinking: 'لحظة...',
@@ -250,7 +250,7 @@
       wakeHeard: 'أنا أسمع',
       wakeListening: 'أستمع مرة أخرى…',
       wakeBlocked: 'هذا المتصفح لا يستطيع الاستماع لكلمة التنبيه. زر الميكروفون يعمل.',
-      wakeDenied: 'هذا الموقع غير مسموح له باستخدام الميكروفون. اسمح بالميكروفون لهذا الموقع في كروم.',
+      wakeDenied: 'الميكروفون محظور. اسمح بالميكروفون لهذا الموقع في كروم ثم ارجع إلى هذا التبويب.',
       wakeNoDevice: 'لم أجد ميكروفوناً. وصّل واحداً ثم اضغط الميكروفون مرة واحدة.',
       wakeNetwork: 'تعذّر الوصول إلى خدمة الكلام. تحقق من الاتصال ثم اضغط الميكروفون مرة واحدة.',
       wakeService: 'لم يستطع كروم الوصول إلى خدمة الكلام، لذا كلمة التنبيه متوقفة. زر الميكروفون يعمل.',
@@ -1408,7 +1408,7 @@
     phaseUntil: 0, peak: 0, lastMs: 0
   };
   var SPEECH_PEAK = 6;      // level that counts as speech
-  var SEG_SILENCE_MS = 800; // quiet this long and the sentence is over
+  var SEG_SILENCE_MS = 600; // quiet this long and the sentence is over
   var SEG_MAX_MS = 9000;    // never record longer than this
   var SEG_MIN_MS = 220;     // shorter than this was a knock, not a word
   var PREROLL_CHUNKS = 2;   // keep the 400 ms before the first word
@@ -1627,15 +1627,16 @@
     for (var i = 0; i < HANDS.chunks.length; i++) {
       if (HANDS.chunks[i].i >= from) parts.push(HANDS.chunks[i].data);
     }
+    var wordsOnly = HANDS.phase !== 'command';
     handsPrune();
     if (!parts.length) return;
     var blob = null;
     try { blob = new Blob(parts, { type: (HANDS.rec && HANDS.rec.mimeType) || 'audio/webm' }); } catch (e) { blob = null; }
     if (!blob || blob.size < 1200) return;
-    handsUpload(blob);
+    handsUpload(blob, wordsOnly);
   }
 
-  async function handsUpload(blob) {
+  async function handsUpload(blob, wordsOnly) {
     HANDS.busy = true;
     var started = Date.now();
     if (HANDS.phase === 'command') talkLine(t().transcribing);
@@ -1647,7 +1648,12 @@
         var response = await fetch('/api/ai/voice/audio', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ audio: base64, mime: blob.type || 'audio/webm', lang: LANG })
+          body: JSON.stringify({
+            audio: base64,
+            mime: blob.type || 'audio/webm',
+            lang: LANG,
+            heard_only: !!wordsOnly
+          })
         });
         reply = await response.json();
       } catch (e) { reply = null; }
@@ -1656,7 +1662,24 @@
     HANDS.lastMs = Date.now() - started;
     var heard = (reply && reply.heard ? String(reply.heard) : '').trim();
     if (!heard) { relabel(); return; }
-    return handsAct(heard);
+    if (wordsOnly) return handsAct(heard);
+    return handsDecided(heard, (reply && reply.action) || '', (reply && reply.reply) || '');
+  }
+
+  // The model heard the recording and chose the command in the same call. The
+  // dictionary is only a rescue when the model came back unsure and the words happen
+  // to be an exact match; it never overrules the model.
+  function handsDecided(heard, action, words) {
+    handsPhaseSet('wait');
+    show(t().thinking, heard, '');
+    var local = localCommand(heard);
+    if (!action || action === 'unknown') {
+      if (local) return execute(local.action, local.params || {});
+      return answer(words || t().nothing);
+    }
+    if (action === 'clarify') return answer(words || t().nothing);
+    if (words) answer(words);
+    return execute(action, {});
   }
 
   function stripWake(text) {
