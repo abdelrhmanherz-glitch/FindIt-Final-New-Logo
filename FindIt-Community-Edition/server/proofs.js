@@ -14,7 +14,7 @@ module.exports = async function (route, req, res, db, h) {
     return { ...rest, hasContact: Boolean(it.contactEmail || it.contactPhone) };
   };
   if (route === '/api/items' && req.method === 'GET') {
-    const all = db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide);
+    const all = require('./points').decorate(db, db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide));
     const sp = new URL(req.url, 'http://localhost').searchParams, lim = parseInt(sp.get('limit'), 10);
     if (lim > 0) { const off = Math.max(0, parseInt(sp.get('offset'), 10) || 0); json(res, 200, all.slice(off, off + Math.min(lim, 200))); return true; }
     json(res, 200, all);
@@ -81,6 +81,8 @@ module.exports = async function (route, req, res, db, h) {
       db.proofs.forEach(q => { if (q.itemId === item.id && q.id !== p.id && q.status === 'pending') q.status = 'wrong'; });
     }
     if (activity) activity(db, user, d[2] === 'accept' ? 'Accepted proof' : 'Rejected proof', item.title || '');
+    // The item is going back to its owner: the finder earns one point for this report.
+    if (p.status === 'accepted') require('./points').award(db, crypto, activity, item, p.userId);
     save(db);
     require('./alerts').proofDecided(db, (h && h.bgSave) || save, crypto, activity, item, p, d[2] === 'accept').catch(e => console.error('alerts', e && e.message));
     json(res, 200, { ok: true });
