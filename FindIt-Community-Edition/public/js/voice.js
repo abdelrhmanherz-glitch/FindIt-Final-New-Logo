@@ -59,7 +59,7 @@
       shortcut: 'Press / to open this panel, Esc to close it.',
       micSpeak: 'Speak',
       micStop: 'Stop',
-      didNotCatch: 'I did not catch that. Try again, or type the command below.',
+      didNotCatch: 'I did not catch that. Say it again.',
       wakeTap: 'Tap the mic once so the browser lets the assistant listen.',
       wakePending: 'wake word waiting for the mic',
       noVoice: 'This browser has no voice to speak with, so the answers are text only.',
@@ -67,7 +67,7 @@
       categories: { Electronics: 'electronics', Accessories: 'accessories', Keys: 'keys', Bags: 'bags', Documents: 'documents', Other: 'other' },
       noSpeech: 'This browser cannot listen. Use the search box instead.',
       blocked: 'The microphone is blocked. Allow it in your browser, or use the search box.',
-      nothing: 'I did not catch that. Say: open lost items, search for umbrella, open my ads.',
+      nothing: 'I did not catch that. Say it again.',
       offline: 'The voice assistant is not available right now. Use the search box.',
       home: 'I am on the home page.',
       onMyWayHome: 'Going to the home page.',
@@ -157,7 +157,7 @@
       categories: { Electronics: 'elektronik', Accessories: 'aksesuar', Keys: 'anahtarlar', Bags: 'çantalar', Documents: 'belgeler', Other: 'diğer' },
       noSpeech: 'Bu tarayıcı dinleyemiyor. Arama kutusunu kullanabilirsin.',
       blocked: 'Mikrofon kapalı. Tarayıcıdan izin ver veya arama kutusunu kullan.',
-      nothing: 'Anlayamadım. Şöyle söyle: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç.',
+      nothing: 'Anlayamadım. Tekrar söyle.',
       offline: 'Sesli asistan şu an çalışmıyor. Arama kutusunu kullan.',
       home: 'Ana sayfadayım.',
       onMyWayHome: 'Ana sayfaya gidiyorum.',
@@ -247,7 +247,7 @@
       categories: { Electronics: 'الإلكترونيات', Accessories: 'الإكسسوارات', Keys: 'المفاتيح', Bags: 'الشنط', Documents: 'المستندات', Other: 'أخرى' },
       noSpeech: 'هذا المتصفح لا يستطيع الاستماع. استخدم مربع البحث.',
       blocked: 'الميكروفون محظور. اسمح به من المتصفح أو استخدم مربع البحث.',
-      nothing: 'لم أفهم. قل: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي.',
+      nothing: 'لم أفهم. قل مرة أخرى.',
       offline: 'المساعد الصوتي غير متاح الآن. استخدم مربع البحث.',
       home: 'أنا في الصفحة الرئيسية.',
       onMyWayHome: 'أذهب إلى الصفحة الرئيسية.',
@@ -621,6 +621,8 @@
     if (!response.ok || !reply || !reply.action) return answer(t().offline);
     if (!reply.heard) return answer(t().didNotCatch);
     show('', reply.heard, t().thinking);
+    var heardLocal = localCommand(reply.heard);
+    if (heardLocal) return execute(heardLocal.action, heardLocal.params || {});
     if (reply.action === 'unknown') return answer(t().nothing);
     return execute(reply.action, reply.params || {});
   }
@@ -1467,11 +1469,21 @@
         said += (event.results[i][0] && event.results[i][0].transcript) || '';
         said += ' ';
       }
+      var last = event.results[event.results.length - 1];
+      var finalNow = !!(last && last.isFinal);
       if (isWakePhrase(said)) {
         wakeErrors = 0;
         wakeTurnActive = true;
         wakeStopListening();
         wakeHeard();
+        return;
+      }
+      // The panel is open and he is talking to it: take what he said as the command.
+      if (finalNow && panelOpen() && said.trim().length > 1) {
+        wakeErrors = 0;
+        wakeTurnActive = true;
+        wakeStopListening();
+        handleSaid(said.trim());
       }
     };
     rec.onerror = function (event) {
@@ -1746,14 +1758,14 @@
   // there. The recording-and-upload path stays as the fallback when it hears nothing.
   var cmdRec = null;
 
-  function listenOnce() {
+  function listenOnce(langCode) {
     var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) { start(); return; }
     wakeTurnActive = true;
     wakeStopListening();
     var rec = new Recognition();
     cmdRec = rec;
-    rec.lang = LANG_TAGS[LANG];
+    rec.lang = LANG_TAGS[langCode || LANG] || LANG_TAGS[LANG];
     rec.continuous = false;
     rec.interimResults = true;
     var done = false, partial = '';
@@ -1828,21 +1840,41 @@
     return execute(final.action, final.params || {});
   }
 
+  // One turn may be heard in up to three languages before it is handed to the model.
+  var listenTries = 0;
+  var LISTEN_ORDER = ['en', 'tr', 'ar'];
+
+  function nextListenLang() {
+    if (listenTries >= 3) return null;
+    var start = LISTEN_ORDER.indexOf(LANG);
+    var code = LISTEN_ORDER[(start + listenTries) % 3];
+    listenTries++;
+    return code;
+  }
+
   async function handleSaid(said) {
     lastHeard = said;
     answerLang = detectLang(said) || LANG;
     show(t().thinking, said, '');
     var local = localCommand(said);
+    var retrying = false;
     try {
       statusEl.textContent = '';
-      if (local) return await execute(local.action, local.params || {});
+      if (local) { listenTries = 0; return await execute(local.action, local.params || {}); }
+      // Nothing in the dictionary: hear it again in the other two languages before
+      // giving up, because a recogniser in the wrong language mangles the sentence.
+      var next = nextListenLang();
+      if (next) { retrying = true; wakeTurnActive = true; listenOnce(next); return; }
+      listenTries = 0;
       return await streamTurn(said);
     } catch (e) {
       return answer(t().offline);
     } finally {
       answerLang = null;
-      wakeTurnActive = false;
-      wakeArmSoon(700);
+      if (!retrying) {
+        wakeTurnActive = false;
+        wakeArmSoon(700);
+      }
     }
   }
 
