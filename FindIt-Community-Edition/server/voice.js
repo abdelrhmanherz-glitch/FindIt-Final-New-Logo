@@ -433,7 +433,9 @@ async function transcribe(key, base64, mime) {
  // Thinking is what made transcription slow; ask for none, and fall back to a
  // plain request if this model rejects that option.
  const bodies = [
- JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 200, temperature: 0 } })
+ // No thinking: a transcript is one short line, and thinking is what made this slow.
+ JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 64, temperature: 0, thinkingConfig: { thinkingBudget: 0 } } }),
+ JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 64, temperature: 0 } })
  ];
  for (let i = 0; i < models.length; i++) {
  for (let v = 0; v < bodies.length; v++) {
