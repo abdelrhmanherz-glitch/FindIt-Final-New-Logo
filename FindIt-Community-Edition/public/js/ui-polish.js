@@ -29,7 +29,8 @@
     // The home hero photo, behind a dark overlay so the text stays readable.
     '.hero.hero-photo{background-image:linear-gradient(95deg,rgba(5,9,18,.92) 0%,rgba(5,9,18,.80) 44%,rgba(5,9,18,.46) 100%),url("/assets/hero-campus.jpg");background-size:cover;background-position:center 45%;background-repeat:no-repeat}',
     '.hero.hero-photo:after{color:#ffffff12}',
-    '@media(max-width:760px){.profile-drop{min-width:185px}.hero.hero-photo{padding-bottom:62%;background-image:linear-gradient(180deg,rgba(5,9,18,.97) 0%,rgba(5,9,18,.95) 60%,rgba(5,9,18,.10) 74%,rgba(5,9,18,.10) 100%),url("/assets/hero-campus-gate.jpg");background-size:100% 100%,cover;background-position:center center,center 40%;background-repeat:no-repeat,no-repeat}}',
+    '@media(max-width:760px){.profile-drop{min-width:185px}.hero.hero-photo{padding-bottom:62%;background-image:linear-gradient(180deg,rgba(5,9,18,.97) 0%,rgba(5,9,18,.95) 61%,rgba(5,9,18,.10) 66%,rgba(5,9,18,.10) 100%),url("/assets/hero-campus-gate.jpg");background-size:100% 100%,100% auto;background-position:center center,center top;background-repeat:no-repeat,no-repeat}}',
+    '@media(min-width:521px) and (max-width:760px){.hero.hero-photo{padding-bottom:46%;background-image:linear-gradient(180deg,rgba(5,9,18,.97) 0%,rgba(5,9,18,.95) 46%,rgba(5,9,18,.10) 52%,rgba(5,9,18,.10) 100%),url("/assets/hero-campus-gate.jpg")}}',
     '@media(min-width:521px) and (max-width:760px){.hero.hero-photo{padding-bottom:46%;background-image:linear-gradient(180deg,rgba(5,9,18,.97) 0%,rgba(5,9,18,.95) 48%,rgba(5,9,18,.10) 62%,rgba(5,9,18,.10) 100%),url("/assets/hero-campus-gate.jpg")}}',
   ].join('');
 
