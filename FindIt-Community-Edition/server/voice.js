@@ -506,8 +506,11 @@ async function askGeminiAudio(key, base64, mime, lang) {
  'outside the list. A bare noun with no verb is still a command: "items", "explore", "listings" mean open_explore; ' +
  '"keys", "bags" mean filter_category. When the sentence itself says search, look for or find (or ara, bul, ' +
  '"دور على"), use search_name even if the word is also a category name.\n' +
- 'He is speaking ' + lang + ' now.';
- const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }];
+ 'Transcribe the words in the language they were spoken.';
+ // Name the language out loud: "speaking ar" told the model nothing, and Arabic came
+ // back as nonsense words.
+ const langName = { en: 'English', tr: 'Turkish', ar: 'Arabic' }[lang] || 'English';
+ const contents = [{ role: 'user', parts: [{ text: prompt + '\nHe is speaking ' + langName + ' now.', }, { inline_data: { mime_type: mime, data: base64 } }] }];
  const fast = { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0, thinkingConfig: { thinkingBudget: 0 } };
  const plain = { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0 };
 
