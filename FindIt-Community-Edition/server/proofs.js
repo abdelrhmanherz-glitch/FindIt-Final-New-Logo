@@ -6,7 +6,7 @@
 module.exports = async function (route, req, res, db, h) {
   const { json, body, save, crypto, user, activity } = h;
   if (await require('./reports')(route, req, res, db, h)) return true;
-  const hide = it => { if (user && (it.owner === user.id || user.role === 'admin')) return it; const { claimed, ...x } = hide0(it); return x; };
+  const hide = it => { const { matches, ...base } = it; if (user && (base.owner === user.id || user.role === 'admin')) return base; const { claimed, ...x } = hide0(base); return x; };
   const hide0 = it => {
     if (user && (it.owner === user.id || user.role === 'admin')) return it;
     if (user && it.type !== 'found') return it;
