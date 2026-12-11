@@ -33,3 +33,6 @@
 /* Points earned for returning items: a small chip next to a name. */
 .p-points{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 9px;border-radius:999px;background:rgba(245,196,81,.16);border:1px solid rgba(245,196,81,.4);color:#f5c451;font-size:12px;font-weight:700;line-height:1.6;vertical-align:middle}
 .p-points-card strong{color:#f5c451}
+/* Report form: gallery or camera, side by side. */
+.photo-pick{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.photo-pick .btn{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:9px 14px}
