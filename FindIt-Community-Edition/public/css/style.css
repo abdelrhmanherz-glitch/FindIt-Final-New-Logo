@@ -30,3 +30,6 @@
 .chat-reset{order:4;flex:0 0 auto;margin:0 auto 4px;padding:4px 12px;font-size:11px}
 .chat-note{display:none}
 }
+/* Points earned for returning items: a small chip next to a name. */
+.p-points{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 9px;border-radius:999px;background:rgba(245,196,81,.16);border:1px solid rgba(245,196,81,.4);color:#f5c451;font-size:12px;font-weight:700;line-height:1.6;vertical-align:middle}
+.p-points-card strong{color:#f5c451}
