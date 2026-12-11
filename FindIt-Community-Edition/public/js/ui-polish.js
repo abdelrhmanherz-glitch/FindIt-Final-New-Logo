@@ -205,7 +205,7 @@
     var keys = Object.keys(CAT_EMOJI);
     var counts = keys.map(function (k) { return { k: k, n: d.items.filter(function (x) { return x.category === k; }).length }; });
     var acts = d.stats.activity || [];
-    var sig = JSON.stringify([counts, acts.length, lang()]);
+    var sig = JSON.stringify([counts, acts.length, lang(), acts.map(function (x) { return x.points || 0; }).join(',')]);
     if (sig === insightDrawn && box && box.parentNode === content) {
       if (content.lastElementChild !== box) content.appendChild(box);
       return;
@@ -216,7 +216,7 @@
       return '<div class="bar-row"><div class="bar-label"><span>' + CAT_EMOJI[x.k] + ' ' + x.k + '</span><b>' + x.n + '</b></div><div class="bar"><span style="width:' + (x.n / max * 100) + '%"></span></div></div>';
     }).join('');
     var act = acts.length ? acts.map(function (x) {
-      return '<div class="activity-row"><div class="activity-dot"></div><div><strong>' + esc2(x.user) + ' \u00b7 ' + esc2(x.action) + '</strong><small>' + esc2(x.detail) + '</small></div></div>';
+      return '<div class="activity-row"><div class="activity-dot"></div><div><strong>' + esc2(x.user) + ' \u00b7 ' + esc2(x.action) + (x.points ? '<span class="p-points">\u2b50 ' + x.points + '</span>' : '') + '</strong><small>' + esc2(x.detail) + '</small></div></div>';
     }).join('') : '<p class="muted">' + (tr ? 'Hen\u00fcz etkinlik yok' : 'No activity yet') + '</p>';
     if (!box) {
       box = document.createElement('div');
