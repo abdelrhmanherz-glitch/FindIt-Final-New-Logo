@@ -431,13 +431,12 @@ async function transcribe(key, base64, mime) {
  'transcript only, no quotes and no commentary. If the recording has no clear speech, ' +
  'is silence or noise, reply with exactly NONE and nothing else.';
  const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }];
- const plain = { maxOutputTokens: 64, temperature: 0 };
  const fast = { maxOutputTokens: 64, temperature: 0, thinkingConfig: { thinkingBudget: 0 } };
 
  function ask(model, config) {
  return (async function () {
  const controller = new AbortController();
- const timer = setTimeout(function () { controller.abort(); }, 9000);
+ const timer = setTimeout(function () { controller.abort(); }, 5000);
  try {
  const response = await fetch(
  'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
@@ -463,7 +462,7 @@ async function transcribe(key, base64, mime) {
  })();
  }
 
- const attempts = [ask(models[0], fast), ask(models[1], fast), ask(models[0], plain)];
+ const attempts = [ask(models[0], fast), ask(models[1], fast)];
  return await new Promise(function (resolve) {
  let done = false;
  let left = attempts.length;
