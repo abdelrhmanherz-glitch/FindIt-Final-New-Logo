@@ -29,7 +29,14 @@
     // The home hero photo, behind a dark overlay so the text stays readable.
     '.hero.hero-photo{background-image:linear-gradient(95deg,rgba(5,9,18,.92) 0%,rgba(5,9,18,.80) 44%,rgba(5,9,18,.46) 100%),url("/assets/hero-campus.jpg");background-size:cover;background-position:center 45%;background-repeat:no-repeat}',
     '.hero.hero-photo:after{color:#ffffff12}',
-    '@media(max-width:760px){.profile-drop{min-width:185px}.hero.hero-photo{padding-bottom:68.9%;background-image:url("/assets/hero-campus-gate.jpg");background-size:100% auto;background-position:center bottom;background-repeat:no-repeat}}',
+    '.home-cats{margin:18px 0 6px;padding:16px 18px;border:1px solid var(--border);border-radius:16px;background:var(--panel)}',
+    '.home-cats-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:10px}',
+    '.home-cats-head strong{font-size:15px}',
+    '.home-cats-head span{font-size:13px;opacity:.7}',
+    '.home-cats-row{display:flex;flex-wrap:wrap;gap:8px}',
+    '.home-cats .cat-chip{background:transparent;border:1px solid var(--border);color:inherit;padding:9px 14px;border-radius:999px;font-size:14px;cursor:pointer}',
+    '.home-cats .cat-chip:hover{border-color:var(--aqua);color:var(--aqua)}',
+    '@media(max-width:760px){.hero.hero-photo{background-image:linear-gradient(180deg,rgba(5,9,18,.96) 0%,rgba(5,9,18,.90) 45%,rgba(5,9,18,.80) 100%),url("/assets/hero-campus.jpg");background-size:cover;background-position:center 45%;background-repeat:no-repeat}}',
   ].join('');
 
   function injectStyle() {
@@ -62,53 +69,23 @@
     if (!actions) return;
     var wrap = document.createElement('div');
     wrap.className = 'profile-menu';
-    wrap.innerHTML =
-      '<button class="icon-btn profile-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Profile menu">&#9786;</button>' +
-      '<div class="profile-drop" hidden>' +
-        '<a class="profile-item" href="/profile.html"></a>' +
-        '<button class="profile-item" type="button" data-nav="dashboard"></button>' +
-        '<button class="profile-item" type="button" data-nav="my"></button>' +
-        '<button class="profile-item" type="button" data-nav="feedback"></button>' +
-        '<button class="profile-item" type="button" data-nav="support"></button>' +
-      '</div>';
+    var a = document.createElement('a');
+    a.className = 'icon-btn profile-btn';
+    a.href = '/profile.html';
+    a.innerHTML = '&#9786;';
+    a.style.textDecoration = 'none';
+    wrap.appendChild(a);
     var auth = actions.querySelector('#authBtn');
     if (auth) actions.insertBefore(wrap, auth);
     else actions.appendChild(wrap);
-    var btn = wrap.querySelector('.profile-btn');
-    var drop = wrap.querySelector('.profile-drop');
-    function close() { drop.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
-    btn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      drop.hidden = !drop.hidden;
-      btn.setAttribute('aria-expanded', drop.hidden ? 'false' : 'true');
-    });
-    document.addEventListener('click', function () { if (!drop.hidden) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-    drop.addEventListener('click', function (e) {
-      var item = e.target.closest('[data-nav]');
-      if (!item) return;
-      go(item.getAttribute('data-nav'));
-      close();
-    });
     labelMenu();
   }
 
   function labelMenu() {
-    var drop = document.querySelector('.profile-drop');
-    if (!drop) return;
-    var names = {
-      dashboard: t('navDashboard', 'My dashboard'),
-      my: t('myreports', 'My reports'),
-      feedback: t('navFeedback', 'Community feedback'),
-      support: t('navSupport', 'Customer service')
-    };
-    drop.querySelectorAll('[data-nav]').forEach(function (b) {
-      var text = names[b.getAttribute('data-nav')] || '';
-      if (b.textContent !== text) b.textContent = text;
-    });
-    var first = drop.querySelector('a');
-    var profileText = lang() === 'tr' ? 'Profil' : 'Profile';
-    if (first && first.textContent !== profileText) first.textContent = profileText;
+    var btn = document.querySelector('.profile-btn');
+    if (!btn) return;
+    var text = lang() === 'tr' ? 'Profil' : 'Profile';
+    if (btn.getAttribute('aria-label') !== text) { btn.setAttribute('aria-label', text); btn.title = text; }
   }
 
   // ---- the four stat cards open the list with that filter ----------------
@@ -181,12 +158,60 @@
     if (!wanted && hero.classList.contains('hero-photo')) hero.classList.remove('hero-photo');
   }
 
+  // ---- the category list on the Overview page ---------------------------
+  var CATS = [['Electronics','\ud83c\udfa7'],['Accessories','\ud83e\udde2'],['Keys','\ud83d\udd11'],['Bags','\ud83c\udf92'],['Documents','\ud83d\udcc4'],['Other','\ud83d\udce6']];
+
+  function wireCats() {
+    var content = document.getElementById('content');
+    if (!content) return;
+    var hero = content.querySelector('.hero');
+    var existing = document.getElementById('homeCats');
+    var page = 'home';
+    try { page = localStorage.getItem('fi-page') || 'home'; } catch (e) { page = 'home'; }
+    if (!hero || page !== 'home') { if (existing) existing.remove(); return; }
+    if (existing) {
+      if (hero.nextElementSibling !== existing) hero.parentNode.insertBefore(existing, hero.nextSibling);
+      return;
+    }
+    var tr = lang() === 'tr';
+    var wrap = document.createElement('div');
+    wrap.id = 'homeCats';
+    wrap.className = 'home-cats';
+    var head = document.createElement('div');
+    head.className = 'home-cats-head';
+    head.innerHTML = '<strong>' + (tr ? 'Kategoriler' : 'Categories') + '</strong><span>' + (tr ? 'Kaybetti\u011fin ya da buldu\u011fun t\u00fcr\u00fc se\u00e7' : 'Pick the kind of item you lost or found') + '</span>';
+    var row = document.createElement('div');
+    row.className = 'home-cats-row';
+    CATS.forEach(function (c) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cat-chip';
+      b.setAttribute('data-cat', c[0]);
+      b.textContent = c[1] + ' ' + c[0];
+      row.appendChild(b);
+    });
+    wrap.appendChild(head);
+    wrap.appendChild(row);
+    hero.parentNode.insertBefore(wrap, hero.nextSibling);
+    row.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.cat-chip') : null;
+      if (!b) return;
+      var cat = b.getAttribute('data-cat');
+      go('explore');
+      setTimeout(function () {
+        var sel = document.getElementById('categoryFilter');
+        if (sel) { sel.value = cat; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      }, 140);
+    });
+  }
+
   function tick() {
     injectStyle();
     buildMenu();
     labelMenu();
     wireStats();
     markHero();
+    wireCats();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
