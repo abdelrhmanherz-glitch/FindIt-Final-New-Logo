@@ -508,41 +508,53 @@ async function askGeminiAudio(key, base64, mime, lang) {
  '"دور على"), use search_name even if the word is also a category name.\n' +
  'He is speaking ' + lang + ' now.';
  const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }];
- const bodies = [
- JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0, thinkingConfig: { thinkingBudget: 0 } } }),
- JSON.stringify({ contents: contents, generationConfig: { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0 } })
- ];
- for (let i = 0; i < models.length; i++) {
- for (let v = 0; v < bodies.length; v++) {
+ const fast = { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0, thinkingConfig: { thinkingBudget: 0 } };
+ const plain = { maxOutputTokens: 300, responseMimeType: 'application/json', temperature: 0 };
+
+ function one(model, config) {
+ return (async function () {
  const controller = new AbortController();
- const timer = setTimeout(function () { controller.abort(); }, 9000);
+ const timer = setTimeout(function () { controller.abort(); }, 7000);
  try {
  const response = await fetch(
- 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent',
+ 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
  {
  method: 'POST',
  signal: controller.signal,
  headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
- body: bodies[v]
+ body: JSON.stringify({ contents: contents, generationConfig: config })
  }
  );
+ if (!response.ok) return null;
  const data = await response.json().catch(function () { return {}; });
- if (!response.ok) {
- if (response.status === 400 && v === 0) continue;
- if ([400, 401, 403].indexOf(response.status) >= 0) return null;
- continue;
- }
  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
- const answer = parseJson(parts.map(function (p) { return p.text || ''; }).join(''));
- if (answer) return answer;
+ return parseJson(parts.map(function (p) { return p.text || ''; }).join(''));
  } catch (e) {
- // try the next body or model
+ return null;
  } finally {
  clearTimeout(timer);
  }
+ })();
  }
- }
- return null;
+
+ // Two attempts at once, first usable answer wins: a single slow request can no longer
+ // hold the whole command back.
+ const plans = [[models[0], fast], [models[1], fast], [models[0], plain]];
+ return await new Promise(function (resolve) {
+ let done = false;
+ let left = plans.length;
+ plans.forEach(function (plan) {
+ one(plan[0], plan[1]).then(function (answer) {
+ if (done) return;
+ if (answer && answer.action) { done = true; resolve(answer); return; }
+ left--;
+ if (!left) { done = true; resolve(null); }
+ }).catch(function () {
+ left--;
+ if (!left && !done) { done = true; resolve(null); }
+ });
+ });
+ });
 }
 
 async function runAudioCommand(key, base64, mime, lang) {
