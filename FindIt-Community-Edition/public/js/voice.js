@@ -1686,12 +1686,18 @@
     show(t().thinking, heard, '');
     var local = localCommand(heard);
     if (!action || action === 'unknown') {
-      if (local) return execute(local.action, local.params || {});
-      return answer(words || t().nothing);
+      var rescue = local ? execute(local.action, local.params || {}) : answer(words || t().nothing);
+      Promise.resolve(rescue).then(clearTurnLines, clearTurnLines);
+      return rescue;
     }
-    if (action === 'clarify') return answer(words || t().nothing);
-    if (words) answer(words);
-    return execute(action, {});
+    var done;
+    if (action === 'clarify') done = answer(words || t().nothing);
+    else {
+      if (words) answer(words);
+      done = execute(action, {});
+    }
+    Promise.resolve(done).then(clearTurnLines, clearTurnLines);
+    return done;
   }
 
   function stripWake(text) {
@@ -2021,6 +2027,7 @@
       answerLang = null;
       wakeTurnActive = false;
       handsPhaseSet('wait');
+      clearTurnLines();
       if (!listening) wakeArmSoon(200);
     }
   }
@@ -2035,6 +2042,14 @@
 
   function talkStart() { start(); }
   function talkStop() { stop(); }
+
+  // When a turn is over the small lines go quiet again, so nothing on the panel keeps
+  // saying "Working on it" after the answer has already arrived.
+  function clearTurnLines() {
+    if (statusEl) statusEl.textContent = '';
+    if (replyEl) replyEl.textContent = '';
+    if (retryBtn) retryBtn.hidden = true;
+  }
 
   function wakeHeard(withVoice) {
     // The panel reacts the instant the phrase lands, then the short line is spoken
