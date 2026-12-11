@@ -30,17 +30,40 @@ function addInput(){
  var form=document.getElementById('reportForm');
  if(!form||form.querySelector('#photoBox'))return;
  var tip=form.querySelector('.form-tip');
+ var lang=function(){return (localStorage.getItem('fi-lang')||'en')==='tr'?'tr':'en'};
+ var TXT={
+  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.'},
+  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.'}
+ };
  var box=document.createElement('div');
  box.id='photoBox';box.className='form-group';box.style.margin='12px 0';
- box.innerHTML='<label>Photo (optional)</label><input type="file" id="photoInput" accept="image/*"><img id="photoPreview" style="display:none;max-width:200px;max-height:150px;border-radius:10px;margin-top:8px">';
+ // Two ways in: the gallery, and the camera on the spot. `capture` makes a phone
+ // open the camera straight away (Android Chrome and iOS Safari both honour it)
+ // and is ignored on a computer, where it just opens the file picker.
+ box.innerHTML='<label>'+TXT[lang()].photo+'</label>'+
+  '<div class="photo-pick">'+
+   '<button type="button" class="btn ghost" id="photoPick">\ud83d\uddbc '+TXT[lang()].pick+'</button>'+
+   '<button type="button" class="btn ghost" id="photoShoot">\ud83d\udcf7 '+TXT[lang()].take+'</button>'+
+   '<button type="button" class="btn ghost" id="photoClear" style="display:none">\u2715 '+TXT[lang()].clear+'</button>'+
+  '</div>'+
+  '<input type="file" id="photoInput" accept="image/*" hidden>'+
+  '<input type="file" id="photoCam" accept="image/*" capture="environment" hidden>'+
+  '<img id="photoPreview" alt="" style="display:none;max-width:200px;max-height:150px;border-radius:10px;margin-top:8px">';
  form.insertBefore(box,tip||form.lastElementChild);
- box.querySelector('#photoInput').addEventListener('change',function(e){
-  var f=e.target.files[0],pv=box.querySelector('#photoPreview');
-  if(!f){photo=null;pv.style.display='none';return}
+ var input=box.querySelector('#photoInput'),cam=box.querySelector('#photoCam'),pv=box.querySelector('#photoPreview'),clearBtn=box.querySelector('#photoClear');
+ function use(e){
+  var f=e.target.files&&e.target.files[0];
+  if(!f){return}
   compress(f,function(d){
-   if(!d){photo=null;pv.style.display='none';e.target.value='';alert((localStorage.getItem('fi-lang')||'en')==='tr'?'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.':'Could not use this photo. Try a smaller one.');return}
-   photo=d;pv.src=d;pv.style.display='block'});
- });
+   if(!d){photo=null;pv.style.display='none';clearBtn.style.display='none';e.target.value='';alert(TXT[lang()].tooBig);return}
+   photo=d;pv.src=d;pv.style.display='block';clearBtn.style.display='inline-flex'});
+  e.target.value='';
+ }
+ input.addEventListener('change',use);
+ cam.addEventListener('change',use);
+ box.querySelector('#photoPick').addEventListener('click',function(){input.click()});
+ box.querySelector('#photoShoot').addEventListener('click',function(){cam.click()});
+ clearBtn.addEventListener('click',function(){photo=null;pv.style.display='none';pv.src='';clearBtn.style.display='none'});
 }
 function decorate(){
  document.querySelectorAll('article.item-card').forEach(function(a){
