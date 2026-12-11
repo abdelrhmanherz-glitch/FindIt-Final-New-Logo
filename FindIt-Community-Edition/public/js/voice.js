@@ -1430,7 +1430,11 @@
     wakeWanted = localStorage.getItem('fi-wake2') !== '0';
     wakeOn = wakeWanted;
     if (wakeToggle) wakeToggle.checked = wakeWanted;
-    if (wakeWanted) wakeArmSoon(300);
+    // Opening the assistant himself is what allows the wake word to listen.
+    function markOpened() { panelUsed = true; if (wakeWanted) wakeArmSoon(400); }
+    var launcherBtn = document.getElementById('chatLauncher');
+    if (launcherBtn) launcherBtn.addEventListener('click', markOpened);
+    if (micBtn) micBtn.addEventListener('click', markOpened);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') wakeArmSoon(400);
       else wakeStopListening();
