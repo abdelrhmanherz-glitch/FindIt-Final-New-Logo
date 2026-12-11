@@ -50,7 +50,11 @@
       wakeOn: 'listening for "Hey FindIt"',
       wakeOff: 'wake word off',
       wakeHeard: "I'm listening",
-      wakeBlocked: 'This browser cannot listen for the wake word. Use the mic button.',
+      wakeBlocked: 'This browser cannot listen for the wake word. The mic button still works.',
+      wakeDenied: 'This site is not allowed to use the microphone. Allow it in Chrome, then tap the mic once.',
+      wakeNoDevice: 'No microphone was found. Plug one in, then tap the mic once.',
+      wakeNetwork: 'The speech service could not be reached. Check the connection, then tap the mic once.',
+      wakeService: 'Chrome could not reach its speech service, so the wake word is off. The mic button still works.',
       shortcut: 'Press / to open this panel, Esc to close it.',
       micSpeak: 'Speak',
       micStop: 'Stop',
@@ -120,7 +124,11 @@
       wakeOn: '"Hey FindIt" dinleniyor',
       wakeOff: 'uyandırma sözcüğü kapalı',
       wakeHeard: 'Dinliyorum',
-      wakeBlocked: 'Bu tarayıcı uyandırma sözcüğünü dinleyemiyor. Mikrofon düğmesini kullan.',
+      wakeBlocked: 'Bu tarayıcı uyandırma sözcüğünü dinleyemiyor. Mikrofon düğmesi çalışmaya devam eder.',
+      wakeDenied: 'Bu site mikrofonu kullanamıyor. Chrome icinde izin ver ve mikrofona bir kez dokun.',
+      wakeNoDevice: 'Mikrofon bulunamadı. Bir mikrofon bağla ve mikrofona bir kez dokun.',
+      wakeNetwork: 'Konuşma servisine ulaşılamadı. Bağlantını kontrol et ve mikrofona bir kez dokun.',
+      wakeService: 'Chrome konuşma servisine ulaşamadı, uyandırma sözcüğü kapalı. Mikrofon düğmesi çalışmaya devam eder.',
       shortcut: 'Paneli açmak için /, kapatmak için Esc.',
       micSpeak: 'Konuş',
       micStop: 'Durdur',
@@ -190,7 +198,11 @@
       wakeOn: 'أستمع إلى "Hey FindIt"',
       wakeOff: 'كلمة التنبيه متوقفة',
       wakeHeard: 'أنا أسمع',
-      wakeBlocked: 'هذا المتصفح لا يستطيع الاستماع لكلمة التنبيه. استخدم زر الميكروفون.',
+      wakeBlocked: 'هذا المتصفح لا يستطيع الاستماع لكلمة التنبيه. زر الميكروفون يعمل.',
+      wakeDenied: 'هذا الموقع غير مسموح له باستخدام الميكروفون. اسمح به في كروم ثم اضغط الميكروفون مرة واحدة.',
+      wakeNoDevice: 'لم أجد ميكروفوناً. وصّل واحداً ثم اضغط الميكروفون مرة واحدة.',
+      wakeNetwork: 'تعذّر الوصول إلى خدمة الكلام. تحقق من الاتصال ثم اضغط الميكروفون مرة واحدة.',
+      wakeService: 'لم يستطع كروم الوصول إلى خدمة الكلام، لذا كلمة التنبيه متوقفة. زر الميكروفون يعمل.',
       shortcut: 'اضغط / لفتح اللوحة و Esc لإغلاقها.',
       micSpeak: 'تكلم',
       micStop: 'توقف',
@@ -394,7 +406,11 @@
     panelMic.type = 'button';
     panelMic.className = 'panel-mic';
     panelMic.innerHTML = '<span aria-hidden="true">&#127908;</span>';
-    panelMic.addEventListener('click', function () { if (listening) stop(); else start(); });
+    panelMic.addEventListener('click', function () {
+      // A tap is also the retry for the wake word.
+      if (wakeWanted && !wakeRec) { wakeNoteKey = ''; relabel(); armWake(); }
+      if (listening) stop(); else start();
+    });
     retryBtn.addEventListener('click', function () {
       // Always record again; reusing the last sentence would repeat an old answer.
       lastHeard = '';
@@ -402,6 +418,7 @@
     });
 
     micBtn.addEventListener('click', function () {
+      if (wakeWanted && !wakeRec) { wakeNoteKey = ''; relabel(); armWake(); }
       if (listening) stop();
       else start();
     });
@@ -944,6 +961,12 @@
       return;
     }
     micStream = stream;
+    // The mic opened: whatever the wake word said about the microphone is stale now.
+    if (wakeNoteKey === 'wakeDenied' || wakeNoteKey === 'wakeNoDevice' || wakeNoteKey === 'blocked' || wakeNoteKey === 'wakeTap') {
+      wakeNoteKey = '';
+      relabel();
+    }
+    if (wakeWanted && !wakeRec) wakeArmSoon(600);
 
     // Everything the recording produces lives in this turn's own variables, so a
     // previous turn's audio can never be uploaded again.
@@ -1226,6 +1249,40 @@
   var wakeRestartTimer = null;
   var wakeTurnActive = false;
 
+  function micPermissionState() {
+    return new Promise(function (resolve) {
+      try {
+        if (!navigator.permissions || !navigator.permissions.query) { resolve(''); return; }
+        navigator.permissions.query({ name: 'microphone' })
+          .then(function (p) { resolve(p.state || ''); })
+          .catch(function () { resolve(''); });
+      } catch (e) { resolve(''); }
+    });
+  }
+
+  // Say which failure it was, and only call the microphone blocked when it really is.
+  function wakeNoteForError(why) {
+    if (why === 'audio-capture') { wakeNoteKey = 'wakeNoDevice'; relabel(); return; }
+    if (why === 'network') { wakeNoteKey = 'wakeNetwork'; relabel(); return; }
+    if (why === 'not-allowed' || why === 'service-not-allowed') {
+      micPermissionState().then(function (state) {
+        if (state === 'granted') {
+          wakeNoteKey = 'wakeService';
+          relabel();
+          wakeArmSoon(2000);
+          return;
+        }
+        wakeOn = false;
+        wakeNoteKey = state === 'denied' ? 'wakeDenied' : 'wakeTap';
+        if (wakeToggle) wakeToggle.checked = wakeWanted;
+        relabel();
+      });
+      return;
+    }
+    wakeNoteKey = 'wakeService';
+    relabel();
+  }
+
   function wakeClearTimer() {
     if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
   }
@@ -1286,16 +1343,12 @@
     rec.onerror = function (event) {
       var why = (event && event.error) || '';
       if (wakeRec === rec) wakeRec = null;
-      if (why === 'not-allowed' || why === 'service-not-allowed') {
-        wakeOn = false;
-        wakeNoteKey = 'blocked';
-        if (wakeToggle) wakeToggle.checked = wakeWanted;
-        relabel();
+      wakeErrors++;
+      wakeNoteForError(why);
+      if ((why === 'not-allowed' || why === 'service-not-allowed') && wakeOn === false) {
         setStatus();
         return;
       }
-      wakeErrors++;
-      if (why === 'audio-capture') { wakeNoteKey = 'wakeTap'; relabel(); }
       var wait = Math.min(4000, 300 * Math.pow(1.6, Math.min(wakeErrors, 6)));
       wakeArmSoon(wait);
     };
@@ -1307,7 +1360,14 @@
       rec.start();
       wakeOn = true;
       wakeErrors = 0;
-      if (wakeNoteKey) { wakeNoteKey = ''; relabel(); }
+      // Only a listener that is still running a moment later counts as working.
+      setTimeout(function () {
+        if (wakeRec === rec) {
+          wakeOn = true;
+          if (wakeNoteKey) { wakeNoteKey = ''; relabel(); }
+          setStatus();
+        }
+      }, 1200);
     } catch (e) {
       wakeRec = null;
       wakeArmSoon(900);
@@ -1357,7 +1417,12 @@
       else wakeStopListening();
     });
     window.addEventListener('pageshow', function () { wakeArmSoon(500); });
-    window.addEventListener('focus', function () { wakeArmSoon(600); });
+    window.addEventListener('focus', function () {
+      micPermissionState().then(function (state) {
+        if (state === 'granted' && wakeNoteKey) { wakeNoteKey = ''; relabel(); }
+        wakeArmSoon(600);
+      });
+    });
     window.addEventListener('online', function () { wakeArmSoon(800); });
     clearInterval(embedTimer);
     embedTimer = setInterval(embedPanel, 1500);
