@@ -71,6 +71,9 @@
       offline: 'The voice assistant is not available right now. Use the search box.',
       home: 'I am on the home page.',
       onMyWayHome: 'Going to the home page.',
+      onMyWayPage: function (n) { return 'Opening ' + n + '.'; },
+      onPage: function (n) { return 'You are on the ' + n + ' page.'; },
+      pageLabels: { home: 'home', explore: 'explore', lost: 'lost items', found: 'found items', my: 'my reports', dashboard: 'dashboard', report: 'report an item', ai: 'AI Studio', feedback: 'community feedback', support: 'customer service', insights: 'insights', matching: 'possible matches', account: 'my account', notifications: 'notifications', saved: 'saved items' },
       onMyWayLost: 'Opening the lost items.',
       onMyWayFound: 'Opening the found items.',
       onMyWayAds: 'Opening your ads.',
@@ -154,6 +157,9 @@
       offline: 'Sesli asistan şu an çalışmıyor. Arama kutusunu kullan.',
       home: 'Ana sayfadayım.',
       onMyWayHome: 'Ana sayfaya gidiyorum.',
+      onMyWayPage: function (n) { return n + ' açıyorum.'; },
+      onPage: function (n) { return n + ' sayfasındasın.'; },
+      pageLabels: { home: 'ana sayfa', explore: 'keşfet', lost: 'kayıp eşyalar', found: 'bulunan eşyalar', my: 'ilanların', dashboard: 'panel', report: 'ilan verme', ai: 'yapay zeka stüdyosu', feedback: 'topluluk geri bildirimi', support: 'müşteri hizmetleri', insights: 'istatistikler', matching: 'eşleştirme', account: 'hesabın', notifications: 'bildirimler', saved: 'kaydedilenler' },
       onMyWayLost: 'Kayıp eşyaları açıyorum.',
       onMyWayFound: 'Bulunan eşyaları açıyorum.',
       onMyWayAds: 'İlanlarını açıyorum.',
@@ -237,6 +243,9 @@
       offline: 'المساعد الصوتي غير متاح الآن. استخدم مربع البحث.',
       home: 'أنا في الصفحة الرئيسية.',
       onMyWayHome: 'أذهب إلى الصفحة الرئيسية.',
+      onMyWayPage: function (n) { return 'أفتح ' + n + '.'; },
+      onPage: function (n) { return 'أنت في صفحة ' + n + '.'; },
+      pageLabels: { home: 'الرئيسية', explore: 'الاستكشاف', lost: 'المفقودات', found: 'الموجودات', my: 'إعلاناتك', dashboard: 'لوحة التحكم', report: 'الإبلاغ عن غرض', ai: 'استوديو الذكاء الاصطناعي', feedback: 'تقييمات المجتمع', support: 'خدمة العملاء', insights: 'الإحصائيات', matching: 'المطابقة', account: 'حسابك', notifications: 'الإشعارات', saved: 'المحفوظات' },
       onMyWayLost: 'أفتح المفقودات.',
       onMyWayFound: 'أفتح الموجودات.',
       onMyWayAds: 'أفتح إعلاناتك.',
@@ -786,6 +795,14 @@
 
   async function execute(action, params) {
     params = params || {};
+    var PAGE_TARGETS = { open_dashboard: 'dashboard', open_feedback: 'feedback', open_support: 'support', open_ai: 'ai' };
+    if (PAGE_TARGETS[action]) {
+      var targetName = (t().pageLabels || {})[PAGE_TARGETS[action]] || PAGE_TARGETS[action];
+      var pageBubble = answer(t().onMyWayPage(targetName));
+      clickPage(PAGE_TARGETS[action]);
+      await wait(500);
+      return amend(pageBubble, t().onPage(targetName));
+    }
     if (action === 'open_home') {
       var homeBubble = answer(t().onMyWayHome);
       clickPage('home');
@@ -1488,27 +1505,88 @@
     return false;
   }
 
-  // The phrases people actually say on this site, answered here without the server.
-  var LOCAL_PHRASES = [
-    { a: 'open_lost', w: ['lost items', 'lost', 'lost and found', 'kayip esya', 'kayip esyalar', 'kayip esyalari ac', 'kayiplar', 'kayiplari ac', 'المفقودات', 'افتح المفقودات', 'اعرض المفقودات'] },
-    { a: 'open_found', w: ['found items', 'found', 'bulunan esya', 'bulunanlar', 'bulunan esyalari ac', 'الموجودات', 'افتح الموجودات'] },
-    { a: 'open_my_ads', w: ['my ads', 'show my ads', 'open my ads', 'ilanlarim', 'ilanlarimi ac', 'ilanlarimi goster', 'إعلاناتي', 'اعلاناتي', 'افتح اعلاناتي'] },
-    { a: 'open_home', w: ['home', 'go home', 'home page', 'ana sayfa', 'ana sayfaya git', 'الرئيسية', 'الصفحة الرئيسية'] },
-    { a: 'open_explore', w: ['explore', 'items', 'listings', 'all items', 'ilanlar', 'tum ilanlar', 'الإعلانات', 'الاعلانات', 'كل الاعلانات'] },
-    { a: 'open_matching', w: ['matching', 'match', 'find possible matches', 'eslestirme', 'مطابقة', 'المطابقة'] },
-    { a: 'describe_page', w: ['where am i', 'what page is this', 'اين انا', 'ما هذه الصفحة', 'neredeyim', 'hangi sayfa'] }
+  // Every page the site has, with the words people really use for it in the three
+  // languages, including the site's own labels. A page name alone is enough.
+  var PAGE_WORDS = [
+    { action: 'open_home', words: ['home', 'overview', 'main page', 'start page', 'ana sayfa', 'anasayfa', 'baslangic', 'الصفحة الرئيسية', 'الرئيسيه', 'الرئيسية', 'نظرة عامة'] },
+    { action: 'open_explore', words: ['explore', 'explore items', 'items', 'listings', 'browse', 'all items', 'kesfet', 'ilanlar', 'tum ilanlar', 'gozat', 'استكشاف', 'الاعلانات', 'الإعلانات', 'كل الاعلانات', 'تصفح'] },
+    { action: 'open_lost', words: ['lost', 'lost items', 'missing', 'missing items', 'kayip', 'kayiplar', 'kayip esya', 'kayip esyalar', 'مفقود', 'مفقودات', 'المفقودات', 'ضائع'] },
+    { action: 'open_found', words: ['found', 'found items', 'bulunan', 'bulunanlar', 'bulunan esya', 'موجود', 'موجودات', 'الموجودات', 'لقيت'] },
+    { action: 'open_my_ads', words: ['my reports', 'my report', 'reports', 'report list', 'my ads', 'my listings', 'my items', 'raporlarim', 'raporum', 'raporlar', 'ilanlarim', 'benim ilanlarim', 'تقاريري', 'تقريري', 'تقارير', 'اعلاناتي', 'إعلاناتي', 'بلاغاتي', 'تقارير'] },
+    { action: 'open_dashboard', words: ['dashboard', 'my dashboard', 'panel', 'control panel', 'hesap paneli', 'لوحة التحكم', 'لوحتي', 'اللوحة'] },
+    { action: 'open_post', words: ['report an item', 'report item', 'new report', 'create report', 'add item', 'post an item', 'ilan ver', 'rapor olustur', 'bildir', 'ابلاغ', 'بلاغ جديد', 'اضف اعلان', 'أضف إعلان'] },
+    { action: 'open_ai', words: ['ai studio', 'ai', 'assistant studio', 'studio', 'yapay zeka', 'yapay zeka studyosu', 'استوديو', 'ذكاء اصطناعي'] },
+    { action: 'open_feedback', words: ['feedback', 'community feedback', 'reviews', 'comments', 'geri bildirim', 'yorumlar', 'تقييمات', 'اراء', 'آراء', 'ملاحظات', 'تعليقات'] },
+    { action: 'open_support', words: ['support', 'customer service', 'contact support', 'help', 'destek', 'musteri hizmetleri', 'yardim', 'دعم', 'الدعم', 'خدمة العملاء', 'مساعدة'] },
+    { action: 'open_stats', words: ['insights', 'stats', 'statistics', 'analytics', 'istatistik', 'istatistikler', 'icgoruler', 'احصائيات', 'إحصائيات', 'تحليلات'] },
+    { action: 'open_matching', words: ['matching', 'matches', 'possible matches', 'match tool', 'eslestirme', 'مطابقة', 'المطابقة'] },
+    { action: 'open_profile', words: ['account', 'my account', 'profile', 'settings', 'hesabim', 'profil', 'ayarlar', 'حسابي', 'ملفي', 'الاعدادات', 'إعدادات'] },
+    { action: 'open_notifications', words: ['notifications', 'alerts', 'bildirimler', 'اشعارات', 'إشعارات'] },
+    { action: 'open_saved', words: ['saved', 'saved items', 'favorites', 'kaydedilenler', 'favoriler', 'محفوظات', 'المحفوظة'] }
   ];
+
+  // Words that carry no meaning on their own: politeness, verbs of intent, articles.
+  var FILLERS = ['please', 'kindly', 'could you', 'can you', 'i want', 'i would like', 'let me see', 'take me',
+    'go to', 'goto', 'go', 'open', 'show', 'show me', 'bring', 'navigate', 'switch', 'the', 'my', 'me', 'to',
+    'page', 'section', 'tab', 'view', 'screen', 'now',
+    'lutfen', 'beni', 'gotur', 'git', 'gider', 'ac', 'acarmisin', 'goster', 'gosterir', 'sayfasina', 'sayfasi',
+    'sayfa', 'bolum', 'sekme', 'istiyorum', 'gormek', 'bakayim',
+    'من فضلك', 'خدني', 'خذني', 'روح', 'على', 'الى', 'إلى', 'افتح', 'أفتح', 'وريني', 'ورني', 'عايز', 'بدي', 'اريد',
+    'أريد', 'شوف', 'اظهر', 'أظهر', 'صفحة', 'الصفحة', 'قسم', 'تبويب'];
+
+  function foldWords(text) {
+    var folded = String(text || '')
+      .toLowerCase()
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    // Arabic keeps its letters, so strip the Arabic diacritics and the tatweel.
+    return folded.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+  }
+
+  function dropFillers(text) {
+    var out = ' ' + text + ' ';
+    for (var i = 0; i < FILLERS.length; i++) {
+      var f = foldWords(FILLERS[i]);
+      if (!f) continue;
+      out = out.split(' ' + f + ' ').join(' ');
+    }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  // Score every page by the words it shares with the sentence; the best one wins.
+  function matchPage(text) {
+    var folded = foldWords(text);
+    if (!folded) return null;
+    var stripped = dropFillers(folded);
+    var haystacks = [stripped, folded];
+    var best = null;
+    for (var p = 0; p < PAGE_WORDS.length; p++) {
+      var entry = PAGE_WORDS[p];
+      for (var w = 0; w < entry.words.length; w++) {
+        var word = foldWords(entry.words[w]);
+        if (word.length < 3) continue;
+        for (var h = 0; h < haystacks.length; h++) {
+          var hay = haystacks[h];
+          if (!hay) continue;
+          var hit = hay.indexOf(word) >= 0;
+          if (!hit) continue;
+          var score = word.split(' ').length * 10 + word.length + (h === 0 ? 5 : 0);
+          if (!best || score > best.score) best = { action: entry.action, score: score, word: word };
+        }
+      }
+    }
+    return best;
+  }
 
   function localCommand(text) {
     var raw = String(text || '').toLowerCase().trim();
-    var f = foldText(raw);
-    if (!f) return null;
-    for (var i = 0; i < LOCAL_PHRASES.length; i++) {
-      var words = LOCAL_PHRASES[i].w;
-      for (var j = 0; j < words.length; j++) {
-        if (f === foldText(words[j])) return { action: LOCAL_PHRASES[i].a, params: {} };
-      }
-    }
+    if (!raw) return null;
+    var page = matchPage(raw);
+    if (page) return { action: page.action, params: {} };
     var m = raw.match(/^(?:search for|search|find|look for|ابحث عن|دور على|ابحث)\s+(.{2,40})$/);
     if (!m) m = raw.match(/^(.{2,40})\s+(?:ara|bul)$/);
     if (m) return { action: 'search_name', params: { q: m[1].trim() } };
@@ -1683,7 +1761,7 @@
     relabel();
   }
 
-  window.FindItVoice = { run: run, start: start, stop: stop, execute: execute, mount: mount, openPanel: openPanel, wakeHeard: wakeHeard, setWake: setWake };
+  window.FindItVoice = { run: run, start: start, stop: stop, execute: execute, mount: mount, openPanel: openPanel, wakeHeard: wakeHeard, setWake: setWake, match: localCommand };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount);
