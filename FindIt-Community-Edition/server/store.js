@@ -16,4 +16,47 @@ async function init(){if(!remote){console.log('Supabase not set: using local fil
 try{const r=await fetch(SU+'/rest/v1/findit_store?id=eq.main&select=data',{headers:H});if(!r.ok){storageOk=false;console.error('Supabase read failed',r.status,await r.text());return}
 const rows=await r.json();if(rows.length&&rows[0].data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(rows[0].data,null,2));storageOk=true;console.log('Loaded data from Supabase')}else{pending={v:++ver,body:load()};const ok=await push();if(ok)console.log('Supabase was empty: uploaded starting data');else console.error('Supabase was empty but the starting-data upload failed; it will retry in the background')}}catch(e){storageOk=false;console.error('Supabase init error',e.message)}}
 function health(){return {mode:remote?'supabase':'local-file',ok:remote?storageOk===true:true,pendingWrites:remote?Boolean(pending||rt||busy):false}}
-module.exports={load,save,init,health,flush};
+// Work that finishes after its request ended (AI comparisons, alert emails) holds
+// an older copy of the data. Saving that copy would erase everything written in
+// between, so those saves merge instead: rows that only ever get added are
+// appended to the current data, and the stored matches on a report are copied
+// onto the current copy of that report. bgSaver(db) returns such a save.
+const GROW_LISTS = ['notifications', 'activity'];
+const GROW_MAPS = ['matchPairs', 'matchAlerts', 'matchReasons', 'savedHits'];
+
+function bgSaver(base) {
+  const seenIds = {}, seenKeys = {}, seenMatches = {};
+  for (const k of GROW_LISTS) seenIds[k] = new Set(((base && base[k]) || []).map(r => r && r.id).filter(Boolean));
+  for (const k of GROW_MAPS) seenKeys[k] = new Set(Object.keys((base && base[k]) || {}));
+  for (const it of (base && base.items) || []) seenMatches[it.id] = JSON.stringify(it.matches || []);
+  return function saveBg(db) {
+    let fresh;
+    try { fresh = load(); } catch (e) { return save(db); }
+    for (const k of GROW_LISTS) {
+      const add = ((db && db[k]) || []).filter(r => r && r.id && !seenIds[k].has(r.id));
+      if (!add.length) continue;
+      add.forEach(r => seenIds[k].add(r.id));
+      fresh[k] = add.concat(fresh[k] || []);
+      if (k === 'notifications') fresh[k] = fresh[k].slice(0, 500);
+    }
+    for (const k of GROW_MAPS) {
+      const src = (db && db[k]) || {};
+      for (const key of Object.keys(src)) {
+        if (seenKeys[k].has(key)) continue;
+        seenKeys[k].add(key);
+        fresh[k] = fresh[k] || {};
+        fresh[k][key] = src[key];
+      }
+    }
+    for (const it of (db && db.items) || []) {
+      const now = JSON.stringify(it.matches || []);
+      if (seenMatches[it.id] === now) continue;
+      seenMatches[it.id] = now;
+      const target = (fresh.items || []).find(x => x.id === it.id);
+      if (target) target.matches = it.matches;
+    }
+    save(fresh);
+  };
+}
+
+module.exports={load,save,init,health,flush,bgSaver};
