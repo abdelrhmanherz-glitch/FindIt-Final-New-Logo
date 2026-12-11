@@ -70,6 +70,14 @@
       nothing: 'I did not catch that. Say: open lost items, search for umbrella, open my ads.',
       offline: 'The voice assistant is not available right now. Use the search box.',
       home: 'I am on the home page.',
+      onMyWayHome: 'Going to the home page.',
+      onMyWayLost: 'Opening the lost items.',
+      onMyWayFound: 'Opening the found items.',
+      onMyWayAds: 'Opening your ads.',
+      onMyWayMatching: 'Opening the matching tool.',
+      onMyWayExplore: 'Opening the explore page.',
+      onMyWaySearch: function (q) { return 'Searching for ' + q + '.'; },
+      onMyWayFilter: function (c) { return 'Filtering by ' + c + '.'; },
       myAds: 'These are your own ads.',
       matching: 'I opened the matching tool for the first result.',
       noMatch: 'There is no result to match yet. Try a search first.',
@@ -145,6 +153,14 @@
       nothing: 'Anlayamadım. Şöyle söyle: kayıp eşyaları aç, şemsiye ara, ilanlarımı aç.',
       offline: 'Sesli asistan şu an çalışmıyor. Arama kutusunu kullan.',
       home: 'Ana sayfadayım.',
+      onMyWayHome: 'Ana sayfaya gidiyorum.',
+      onMyWayLost: 'Kayıp eşyaları açıyorum.',
+      onMyWayFound: 'Bulunan eşyaları açıyorum.',
+      onMyWayAds: 'İlanlarını açıyorum.',
+      onMyWayMatching: 'Eşleştirme aracını açıyorum.',
+      onMyWayExplore: 'Keşfet sayfasını açıyorum.',
+      onMyWaySearch: function (q) { return q + ' için arıyorum.'; },
+      onMyWayFilter: function (c) { return c + ' için filtreliyorum.'; },
       myAds: 'Bunlar senin ilanların.',
       matching: 'İlk sonuç için eşleştirme aracını açtım.',
       noMatch: 'Henüz eşleştirilecek sonuç yok. Önce bir arama yap.',
@@ -220,6 +236,14 @@
       nothing: 'لم أفهم. قل: افتح المفقودات، ابحث عن مظلة، افتح إعلاناتي.',
       offline: 'المساعد الصوتي غير متاح الآن. استخدم مربع البحث.',
       home: 'أنا في الصفحة الرئيسية.',
+      onMyWayHome: 'أذهب إلى الصفحة الرئيسية.',
+      onMyWayLost: 'أفتح المفقودات.',
+      onMyWayFound: 'أفتح الموجودات.',
+      onMyWayAds: 'أفتح إعلاناتك.',
+      onMyWayMatching: 'أفتح أداة المطابقة.',
+      onMyWayExplore: 'أفتح صفحة الاستكشاف.',
+      onMyWaySearch: function (q) { return 'أبحث عن ' + q + '.'; },
+      onMyWayFilter: function (c) { return 'أرشح حسب ' + c + '.'; },
       myAds: 'هذه إعلاناتك.',
       matching: 'فتحت أداة المطابقة لأول نتيجة.',
       noMatch: 'لا توجد نتيجة للمطابقة بعد. ابحث أولاً.',
@@ -698,6 +722,15 @@
     }
   }
 
+  // Say it now, then keep the same bubble and fill in the numbers when the page is ready.
+  function amend(bubble, text) {
+    if (!bubble) return answer(text);
+    bubble.textContent = text;
+    if (replyEl) replyEl.textContent = text;
+    scrollLog();
+    return text;
+  }
+
   function answer(text) {
     if (streamBubble) {
       streamBubble.textContent = text;
@@ -754,49 +787,55 @@
   async function execute(action, params) {
     params = params || {};
     if (action === 'open_home') {
+      var homeBubble = answer(t().onMyWayHome);
       clickPage('home');
       await wait(400);
-      return answer(t().home);
+      return amend(homeBubble, t().home);
     }
 
     if (action === 'open_lost' || action === 'open_found') {
+      var listBubble = answer(action === 'open_lost' ? t().onMyWayLost : t().onMyWayFound);
       clickPage('explore');
       await wait(500);
       setSelect('#typeFilter', action === 'open_lost' ? 'lost' : 'found');
       await wait(500);
-      return answer(statusLine());
+      return amend(listBubble, statusLine());
     }
 
     if (action === 'open_my_ads') {
+      var adsBubble = answer(t().onMyWayAds);
       clickPage('my');
       await wait(500);
-      return answer(t().myAds);
+      return amend(adsBubble, t().myAds);
     }
 
     if (action === 'open_matching') {
+      var matchBubble = answer(t().onMyWayMatching);
       await openExplore();
       var matchButton = document.querySelector('#results [data-match]');
-      if (!matchButton) return answer(t().noMatch);
+      if (!matchButton) return amend(matchBubble, t().noMatch);
       matchButton.click();
       await wait(800);
-      return answer(t().matching);
+      return amend(matchBubble, t().matching);
     }
 
     if (action === 'search_name' || action === 'search_colour' || action === 'search_place') {
+      var searchBubble = answer(t().onMyWaySearch(params.q || ''));
       clickPage('explore');
       await wait(500);
       setInput('#search', params.q || '');
       await wait(1500);
-      return answer(t().search(params.q || '', countCards()) + ' ' + statusLine());
+      return amend(searchBubble, t().search(params.q || '', countCards()) + ' ' + statusLine());
     }
 
     if (action === 'filter_category') {
+      var shownName = (t().categories && t().categories[params.category]) || params.category;
+      var filterBubble = answer(t().onMyWayFilter(shownName));
       clickPage('explore');
       await wait(500);
       setSelect('#categoryFilter', params.category);
       await wait(500);
-      var shown = (t().categories && t().categories[params.category]) || params.category;
-      return answer(t().category(shown, countCards()));
+      return amend(filterBubble, t().category(shownName, countCards()));
     }
 
     if (action === 'open_result') {
@@ -855,12 +894,13 @@
     }
 
     if (action === 'open_explore') {
+      var exploreBubble = answer(t().onMyWayExplore);
       clickPage('explore');
       await wait(500);
       setSelect('#typeFilter', 'all');
       setSelect('#categoryFilter', 'all');
       await wait(400);
-      return answer(statusLine());
+      return amend(exploreBubble, statusLine());
     }
 
     if (action === 'filter_type') {
