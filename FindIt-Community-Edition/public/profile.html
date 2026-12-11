@@ -31,6 +31,10 @@
 .p-tag.resolved{background:var(--panel2);color:var(--muted)}
 .profile-empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:16px}
 @media(max-width:640px){.profile-card{flex-direction:column;align-items:flex-start}.profile-photo{width:88px;height:88px;font-size:30px}}
+
+.profile-quick{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 10px}
+.profile-quick .btn{text-decoration:none;display:inline-flex;align-items:center}
+.profile-quick-title{font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.65;margin:18px 0 8px}
 </style></head><body>
 <script src="/js/theme-boot.js"></script>
 <div class="profile-shell">
@@ -44,8 +48,21 @@
     </div>
   </div>
   <div id="profileRoot"></div>
+  <div class="profile-quick-title">Your pages</div>
+  <nav class="profile-quick" aria-label="Your pages">
+    <a class="btn secondary" href="/" data-fi-page="dashboard">My Dashboard</a>
+    <a class="btn secondary" href="/" data-fi-page="my">My reports</a>
+    <a class="btn secondary" href="/" data-fi-page="feedback">Community feedback</a>
+    <a class="btn secondary" href="/suggestions.html">Complaints &amp; suggestions</a>
+  </nav>
+  <script>
+  Array.prototype.forEach.call(document.querySelectorAll('[data-fi-page]'), function (a) {
+    a.addEventListener('click', function () {
+      try { localStorage.setItem('fi-page', a.getAttribute('data-fi-page')); } catch (e) {}
+    });
+  });
+  </script>
 </div>
 <input type="file" id="photoInput" accept="image/*" hidden>
 <script src="/js/profile.js"></script>
 </body></html>
-
