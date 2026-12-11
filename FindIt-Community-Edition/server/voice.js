@@ -244,6 +244,94 @@ function fastCommand(text) {
   return null;
 }
 
+
+// One short call that both picks the command and writes the sentence, streamed back so
+// the panel can show the words while the model is still writing them.
+const SHORT_GUIDE = [
+  'open_lost lost items list', 'open_found found items list', 'open_explore the explore page',
+  'open_my_ads his own ads', 'open_matching the matching tool', 'open_home the home page',
+  'describe_page describe the page he is on', 'open_profile his profile', 'open_notifications notifications',
+  'open_saved saved items', 'open_stats statistics', 'open_post the post form',
+  'filter_type type=lost|found', 'search_name q=name', 'search_colour q=colour', 'search_place q=place',
+  'filter_category category=Electronics|Accessories|Keys|Bags|Documents|Other',
+  'open_result n=number', 'next_page more results', 'stop_listening stop', 'post_item title=...',
+  'clarify question=one short question'
+].join('\n');
+
+function shortPrompt(text, lang) {
+  return 'You are the voice command reader for FindIt, a campus lost-and-found site.\n' +
+    'Commands:\n' + SHORT_GUIDE + '\n' +
+    'He is speaking ' + lang + '. Read the whole sentence, not single words.\n' +
+    'Reply with JSON only, in this exact order: {"action":"<command>","params":{},"reply":"<one short spoken sentence in the same language as his sentence>"}.\n' +
+    'The reply is what the site says back to him, so keep it under 20 words, and put no quotes inside it.\n' +
+    'If nothing fits, use clarify with a short question in his language.\n' +
+    'Sentence: ' + JSON.stringify(text);
+}
+
+function replySoFar(raw) {
+  // The reply is the last field, so it can be shown while it is still being written.
+  var m = raw.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)/);
+  if (!m) return '';
+  return m[1].replace(/\\n/g, ' ').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+}
+
+async function streamCommand(key, text, lang, onDelta) {
+  const models = [
+    process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+    process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
+  ];
+  const payload = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: shortPrompt(text, lang) }] }],
+    generationConfig: { maxOutputTokens: 220, responseMimeType: 'application/json', temperature: 0 }
+  });
+  for (let i = 0; i < models.length; i++) {
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 9000);
+    let raw = '';
+    let sent = 0;
+    try {
+      const response = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':streamGenerateContent?alt=sse',
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+          body: payload
+        }
+      );
+      if (!response.ok || !response.body) { if (i === models.length - 1) return null; continue; }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const step = await reader.read();
+        if (step.done) break;
+        buffer += decoder.decode(step.value, { stream: true });
+        let cut;
+        while ((cut = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, cut).trim();
+          buffer = buffer.slice(cut + 1);
+          if (line.indexOf('data:') !== 0) continue;
+          let piece;
+          try { piece = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+          const parts = (piece.candidates && piece.candidates[0] && piece.candidates[0].content && piece.candidates[0].content.parts) || [];
+          raw += parts.map(function (p) { return p.text || ''; }).join('');
+          const seen = replySoFar(raw);
+          if (seen.length > sent) { onDelta(seen.slice(sent)); sent = seen.length; }
+        }
+      }
+      const answer = parseJson(raw);
+      if (answer && answer.action) return answer;
+      if (i === models.length - 1) return null;
+    } catch (e) {
+      if (i === models.length - 1) return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
 async function askGemini(key, text, lang) {
   // One fast model, one fallback, and no thinking: thinking time was the largest
   // part of every answer.
@@ -376,7 +464,7 @@ async function transcribe(key, base64, mime) {
 }
 
 module.exports = async function voiceRoute(route, req, res, db, ctx) {
- if ((route !== '/api/ai/voice' && route !== '/api/ai/voice/audio') || req.method !== 'POST') return false;
+ if (['/api/ai/voice', '/api/ai/voice/audio', '/api/ai/voice/stream'].indexOf(route) < 0 || req.method !== 'POST') return false;
  const json = ctx.json;
  const body = ctx.body;
  const auth = require('./auth');
@@ -426,6 +514,35 @@ module.exports = async function voiceRoute(route, req, res, db, ctx) {
  const text = clean(b.text, 200);
  if (text.length < 2) {
  json(res, 400, { error: 'Say a command first.' });
+ return true;
+ }
+
+ if (route === '/api/ai/voice/stream') {
+ res.writeHead(200, {
+ 'Content-Type': 'text/event-stream; charset=utf-8',
+ 'Cache-Control': 'no-cache, no-transform',
+ 'Connection': 'keep-alive',
+ 'X-Accel-Buffering': 'no'
+ });
+ const send = function (obj) { res.write('data: ' + JSON.stringify(obj) + '\n\n'); };
+ const quick = fastCommand(text);
+ if (quick) {
+ send({ action: quick.action, params: quick.params, reply: '', done: true });
+ res.end();
+ return true;
+ }
+ let answer = null;
+ try {
+ answer = await streamCommand(key, text, lang, function (delta) { send({ delta: delta }); });
+ } catch (e) { answer = null; }
+ if (!answer || !answer.action || !ACTIONS[answer.action]) {
+ send({ action: 'unknown', params: {}, reply: '', done: true });
+ res.end();
+ return true;
+ }
+ const params = readParams(answer.action, answer.params) || {};
+ send({ action: answer.action, params: params, reply: clean(answer.reply, 200), done: true });
+ res.end();
  return true;
  }
  const quick = fastCommand(text);
