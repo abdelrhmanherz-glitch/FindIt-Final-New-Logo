@@ -32,7 +32,7 @@
     });
   }
 
-  var state = { type: 'all', place: '', category: '', items: [], places: [], map: null, markers: null };
+  var state = { type: 'all', place: '', category: '', items: [], places: [], map: null, markers: null, byId: {} };
 
   function placeName(id) {
     var p = state.places.filter(function (x) { return x.id === id; })[0];
@@ -82,6 +82,17 @@
     });
   }
 
+  // Frame the reports themselves, so the buildings are readable at a glance.
+  // A single report keeps a close zoom; the whole city is one zoom-out away.
+  function fitToPins() {
+    if (!state.map || !window.L) return;
+    var rows = filtered();
+    if (!rows.length) return;
+    if (rows.length === 1) { state.map.setView([rows[0].lat, rows[0].lng], 16); return; }
+    var bounds = window.L.latLngBounds(rows.map(function (x) { return [x.lat, x.lng]; }));
+    state.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+  }
+
   function draw() {
     var L = t();
     var rows = filtered();
@@ -101,11 +112,31 @@
     }
     if (!state.map || !window.L) return;
     if (state.markers) state.markers.clearLayers();
+    state.byId = {};
     state.markers = window.L.layerGroup().addTo(state.map);
+    // Reports filed at the same building share one coordinate. Fan those out in a
+    // small ring so every report keeps its own pin and its own popup.
+    var groups = {};
+    rows.forEach(function (x) {
+      var k = x.lat + ',' + x.lng;
+      (groups[k] = groups[k] || []).push(x);
+    });
+    var spots = {};
+    Object.keys(groups).forEach(function (k) {
+      var list = groups[k];
+      if (list.length === 1) { spots[list[0].id] = [list[0].lat, list[0].lng]; return; }
+      var radius = 0.00012 * (1 + Math.floor(list.length / 8));
+      list.forEach(function (x, i) {
+        var a = (2 * Math.PI * i) / list.length;
+        spots[x.id] = [x.lat + radius * Math.cos(a), x.lng + radius * Math.sin(a)];
+      });
+    });
     rows.forEach(function (x) {
       var place = placeName(x.building) || x.location || '';
       var extra = [x.floor ? L.floor + ' ' + x.floor : '', x.room ? L.room + ' ' + x.room : ''].filter(Boolean).join(' \u00b7 ');
-      var m = window.L.marker([x.lat, x.lng], { icon: pinIcon(x.type), title: x.title }).addTo(state.markers);
+      var at = spots[x.id] || [x.lat, x.lng];
+      var m = window.L.marker(at, { icon: pinIcon(x.type), title: x.title }).addTo(state.markers);
+      state.byId[x.id] = m;
       m.bindPopup('<strong>' + esc(x.title) + '</strong><br><small>' + esc(place) + (extra ? ' \u00b7 ' + esc(extra) : '') +
         '</small><br><button type="button" class="map-pop" data-open-listing="' + esc(x.id) + '">' + esc(L.open) + '</button>');
       m.on('click', function () { m.openPopup(); });
@@ -122,7 +153,8 @@
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(state.map);
     draw();
-    setTimeout(function () { if (state.map) state.map.invalidateSize(); }, 200);
+    fitToPins();
+    setTimeout(function () { if (state.map) { state.map.invalidateSize(); fitToPins(); } }, 250);
   }
 
   function wire() {
@@ -135,7 +167,7 @@
       });
     });
     var place = document.getElementById('mapPlace');
-    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); });
+    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); fitToPins(); });
     var cat = document.getElementById('mapCat');
     if (cat) cat.addEventListener('change', function () { state.category = cat.value; draw(); });
     var list = document.getElementById('mapList');
@@ -143,14 +175,10 @@
       var b = e.target.closest('[data-map-item]');
       if (!b) return;
       var id = b.getAttribute('data-map-item');
-      var item = state.items.filter(function (x) { return x.id === id; })[0];
-      if (item && state.map) {
-        state.map.setView([item.lat, item.lng], 16);
-        var keys = Object.keys(state.markers._layers);
-        keys.forEach(function (k) {
-          var m = state.markers._layers[k];
-          if (m.getLatLng && Math.abs(m.getLatLng().lat - item.lat) < 1e-6) m.openPopup();
-        });
+      var marker = state.byId[id];
+      if (marker && state.map) {
+        state.map.setView(marker.getLatLng(), 17);
+        marker.openPopup();
         document.querySelector('.map-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
