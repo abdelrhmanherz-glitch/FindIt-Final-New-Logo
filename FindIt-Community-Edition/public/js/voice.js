@@ -14,6 +14,9 @@
       title: 'Voice assistant',
       mic: 'Speak',
       listening: 'Listening...',
+      tapToTalk: 'Tap the mic to talk.',
+      gotIt: 'Got it.',
+      heardNothing: 'I did not hear anything. Tap the mic and talk.',
       thinking: 'Working on it...',
       heard: 'I heard',
       explore: function (n) { return 'I am on the explore page. ' + n + ' ads.'; },
@@ -104,6 +107,9 @@
       title: 'Sesli asistan',
       mic: 'Konuş',
       listening: 'Dinliyorum...',
+      tapToTalk: 'Konuşmak için mikrofona dokun.',
+      gotIt: 'Anladım.',
+      heardNothing: 'Bir şey duymadım. Mikrofona dokunup konuş.',
       thinking: 'Bakıyorum...',
       heard: 'Duyduğum',
       explore: function (n) { return 'Keşfet sayfasındayım. ' + n + ' ilan var.'; },
@@ -194,6 +200,9 @@
       title: 'المساعد الصوتي',
       mic: 'تحدث',
       listening: 'أستمع...',
+      tapToTalk: 'اضغط الميكروفون لتتكلم.',
+      gotIt: 'فهمت.',
+      heardNothing: 'لم أسمع شيئاً. اضغط الميكروفون وتكلم.',
       thinking: 'لحظة...',
       heard: 'سمعت',
       explore: function (n) { return 'أنا في صفحة الاستكشاف. ' + n + ' إعلان.'; },
@@ -460,9 +469,8 @@
     panelMic.className = 'panel-mic';
     panelMic.innerHTML = '<span aria-hidden="true">&#127908;</span>';
     panelMic.addEventListener('click', function () {
-      // A tap is also the retry for the wake word.
-      if (wakeWanted && !wakeRec) { wakeNoteKey = ''; relabel(); armWake(); }
-      if (listening) stop(); else start();
+      if (listening) stop();
+      talkStart();
     });
     retryBtn.addEventListener('click', function () {
       // Always record again; reusing the last sentence would repeat an old answer.
@@ -471,9 +479,8 @@
     });
 
     micBtn.addEventListener('click', function () {
-      if (wakeWanted && !wakeRec) { wakeNoteKey = ''; relabel(); armWake(); }
       if (listening) stop();
-      else start();
+      talkStart();
     });
     panel.querySelector('.close').addEventListener('click', function () {
       panel.hidden = true;
@@ -508,7 +515,7 @@
     micBtn.title = labels.mic;
     micBtn.setAttribute('aria-label', labels.title);
     var wakeHintEl = panel.querySelector('.wake-hint');
-    if (wakeHintEl) wakeHintEl.textContent = (wakeNoteKey && labels[wakeNoteKey]) || labels.wakeHint;
+    if (wakeHintEl) wakeHintEl.textContent = (wakeNoteKey && labels[wakeNoteKey]) || (talkActive ? labels.listening : labels.tapToTalk);
     var closeBtn = panel.querySelector('.close');
     if (closeBtn) closeBtn.setAttribute('aria-label', labels.close);
     if (askInput) askInput.setAttribute('aria-label', labels.ask);
@@ -1360,6 +1367,7 @@
     embedPanel();
     if (panel) { panel.hidden = false; }
     panelUsed = true;
+    wakeStopListening();
     if (focus && askInput) { try { askInput.focus(); } catch (e) { /* not focusable yet */ } }
     // The panel is in front now, so the wake word may listen again.
     if (wakeWanted) wakeArmSoon(500);
@@ -1430,7 +1438,7 @@
 
   function wakeShouldRun() {
     return wakeWanted && panelUsed && !wakeTurnActive && !speaking &&
-      document.visibilityState === 'visible' && panelOpen();
+      document.visibilityState === 'visible' && !panelOpen();
   }
 
   function wakeStopListening() {
@@ -1873,9 +1881,127 @@
       answerLang = null;
       if (!retrying) {
         wakeTurnActive = false;
+        if (!talkActive) talkLine(t().tapToTalk);
         wakeArmSoon(700);
       }
     }
+  }
+
+  // Push to talk: one continuous session per tap. It keeps the audio he already
+  // produced, restarts itself if the browser ends the session, and only acts on the
+  // whole sentence once he has been quiet for a moment.
+  var talkActive = false;
+  var talkRec = null;
+  var talkText = '';
+  var talkInterim = '';
+  var talkTimer = null;
+  var SILENCE_MS = 1500;
+
+  function talkLine(text) {
+    var el = document.querySelector('.wake-hint');
+    if (el) el.textContent = text;
+  }
+
+  function talkStopRec() {
+    clearTimeout(talkTimer);
+    talkTimer = null;
+    if (talkRec) {
+      var old = talkRec;
+      talkRec = null;
+      old.onend = null;
+      old.onresult = null;
+      old.onerror = null;
+      try { old.stop(); } catch (e) { /* already stopped */ }
+    }
+  }
+
+  function talkArmSilence() {
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(talkFinish, SILENCE_MS);
+  }
+
+  function talkFinish() {
+    if (!talkActive) return;
+    var said = (talkText + ' ' + talkInterim).replace(/\s+/g, ' ').trim();
+    talkActive = false;
+    talkStopRec();
+    talkText = '';
+    talkInterim = '';
+    if (said.length < 2) {
+      talkLine(t().tapToTalk);
+      answer(t().heardNothing);
+      wakeArmSoon(300);
+      return;
+    }
+    talkLine(t().gotIt);
+    handleSaid(said);
+  }
+
+  function talkSession() {
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      talkActive = false;
+      start();
+      return;
+    }
+    var rec = new Recognition();
+    talkRec = rec;
+    rec.lang = LANG_TAGS[LANG];
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = function (event) {
+      var interim = '';
+      for (var i = event.resultIndex || 0; i < event.results.length; i++) {
+        var alt = event.results[i][0] && event.results[i][0].transcript;
+        if (!alt) continue;
+        if (event.results[i].isFinal) talkText += ' ' + alt;
+        else interim += alt;
+      }
+      talkInterim = interim;
+      var shown = (talkText + ' ' + interim).replace(/\s+/g, ' ').trim();
+      talkLine(shown || t().listening);
+      // Every word he says pushes the end of the sentence out again.
+      talkArmSilence();
+    };
+    rec.onerror = function (event) {
+      var why = (event && event.error) || '';
+      if (why === 'not-allowed' || why === 'service-not-allowed') {
+        talkActive = false;
+        talkStopRec();
+        wakeNoteKey = 'blocked';
+        relabel();
+        return;
+      }
+    };
+    rec.onend = function () {
+      if (talkRec === rec) talkRec = null;
+      // The phone ended the session mid-sentence: start again and keep the words.
+      if (talkActive) setTimeout(function () { if (talkActive) talkSession(); }, 120);
+    };
+    try {
+      rec.start();
+    } catch (e) {
+      setTimeout(function () { if (talkActive) talkSession(); }, 200);
+    }
+  }
+
+  function talkStart() {
+    if (talkActive) { talkFinish(); return; }
+    talkActive = true;
+    talkText = '';
+    talkInterim = '';
+    wakeStopListening();
+    talkLine(t().listening);
+    talkSession();
+    talkArmSilence();
+  }
+
+  function talkStop() {
+    talkActive = false;
+    talkStopRec();
+    talkText = '';
+    talkInterim = '';
+    talkLine(t().tapToTalk);
   }
 
   function wakeHeard() {
@@ -1883,7 +2009,7 @@
     openPanel(true);
     show(t().wakeHeard, '', '');
     speak(t().wakeHeard);
-    setTimeout(function () { if (!listening && !cmdRec) listenOnce(); }, 600);
+    setTimeout(function () { if (!listening && !talkActive) talkStart(); }, 600);
   }
 
   function setWake(on) {
