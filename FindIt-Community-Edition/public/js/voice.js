@@ -613,9 +613,11 @@
   }
 
   function sendTyped() {
-    var value = askInput ? String(askInput.value || '').trim() : '';
+    // The chat window can be rebuilt under us, so fall back to the field on the page.
+    var field = askInput || document.querySelector('#aiInput');
+    var value = field ? String(field.value || '').trim() : '';
     if (!value) return;
-    if (askInput) askInput.value = '';
+    if (field) field.value = '';
     stop();
     run(value);
   }
@@ -1298,6 +1300,14 @@
     // Capture at the window level so the assistant's own chat cannot answer too.
     if (input.dataset.fiKeys !== '1') {
       input.dataset.fiKeys = '1';
+      // Bound on the field itself as well: whatever happens to the window listener,
+      // typing a command and pressing Enter always runs it.
+      input.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.shiftKey) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendTyped();
+      }, true);
       window.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' || e.target !== input) return;
         e.preventDefault();
