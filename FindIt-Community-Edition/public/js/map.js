@@ -267,10 +267,36 @@
     if (state.markers) state.markers.clearLayers();
     state.byId = {};
     state.markers = window.L.layerGroup().addTo(state.map);
+    var zoom = state.map.getZoom();
+    var popupOpts = { maxWidth: 280, minWidth: 180, className: 'map-popup-wrap', autoPan: true, keepInView: true, autoPanPaddingTopLeft: [16, 44], autoPanPaddingBottomRight: [16, 16] };
+    // Close in, every report gets its own pin carrying its photo. Reports filed at
+    // the same building would land on the same point, so they are spread in a small
+    // ring around it - the way a phone map fans out overlapping pins.
+    if (zoom >= 17) {
+      spots().forEach(function (spot) {
+        var n = spot.items.length;
+        spot.items.forEach(function (x, i) {
+          var lat = Number(x.lat), lng = Number(x.lng);
+          if (n > 1) {
+            var ang = (i / n) * Math.PI * 2;
+            var ring = 0.00009 + 0.00009 * Math.floor(i / 10);
+            lat += Math.sin(ang) * ring;
+            lng += Math.cos(ang) * ring * 1.32;
+          }
+          var one = { items: [x], building: x.building || '', geo: x.geo === true };
+          var m = window.L.marker([lat, lng], { icon: pinIcon(one, zoom), title: x.title }).addTo(state.markers);
+          state.byId[x.id] = m;
+          m.bindPopup(popupHtml(one), popupOpts);
+          m.on('click', function () { m.openPopup(); });
+        });
+      });
+      renderPanel();
+      return;
+    }
     spots().forEach(function (spot) {
-      var m = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(spot, state.map.getZoom()), title: placeName(spot.building) || spot.items[0].title }).addTo(state.markers);
+      var m = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(spot, zoom), title: placeName(spot.building) || spot.items[0].title }).addTo(state.markers);
       spot.items.forEach(function (x) { state.byId[x.id] = m; });
-      m.bindPopup(popupHtml(spot), { maxWidth: 280, minWidth: 180, className: 'map-popup-wrap', autoPan: true, keepInView: true, autoPanPaddingTopLeft: [16, 44], autoPanPaddingBottomRight: [16, 16] });
+      m.bindPopup(popupHtml(spot), popupOpts);
       m.on('click', function () { m.openPopup(); });
     });
     renderPanel();
