@@ -15,7 +15,7 @@
     if (loading) { loading.push(cb); return; }
     loading = [cb];
     fetch('/api/locations').then(function (r) { return r.json(); }).then(function (d) {
-      LOC = d || { places: [], defaultFloors: [], buildings: [] };
+      LOC = d || { places: [], floors: [], buildings: [] };
       var q = loading; loading = null; q.forEach(function (f) { f(LOC); });
     }).catch(function () { var q = loading; loading = null; (q || []).forEach(function (f) { f(null); }); });
   }
@@ -23,7 +23,7 @@
   function buildingRow(id) { return (LOC.buildings || []).filter(function (b) { return b.id === id; })[0] || null; }
   function floorsFor(id) {
     var row = buildingRow(id);
-    return row && row.floors && row.floors.length ? row.floors : (LOC.defaultFloors || []);
+    return row && row.floors ? row.floors : [];
   }
   function placesFor(buildingId, floorId) {
     var f = floorsFor(buildingId).filter(function (x) { return x.id === floorId; })[0];
@@ -31,7 +31,7 @@
     return (LOC.places || []).filter(function (p) { return ids.indexOf(p.id) !== -1; });
   }
   function floorName(id) {
-    var all = (LOC.defaultFloors || []).concat([].concat.apply([], (LOC.buildings || []).map(function (b) { return b.floors || []; })));
+    var all = (LOC.floors || []).concat([].concat.apply([], (LOC.buildings || []).map(function (b) { return b.floors || []; })));
     var f = all.filter(function (x) { return x.id === id; })[0];
     return f ? (lang() === 'tr' ? f.tr : f.en) : '';
   }
@@ -97,6 +97,10 @@
     locIn.maxLength = 80;
     locIn.placeholder = tx('Anything the list does not cover, e.g. blue sofa by the window', 'Listede olmayan bir şey, örn. pencerenin yanındaki mavi koltuk');
 
+    // A building whose layout is not known yet offers no floor and no place at
+    // all. The form then asks only for the details, and makes that box required,
+    // because it is the only thing that says where the item was.
+    function known(buildingId) { return floorsFor(buildingId).length > 0; }
     function fillFloors() {
       floorSel.innerHTML = '<option value="">' + esc(tx('Choose a floor', 'Kat seç')) + '</option>' +
         floorsFor(building.value).map(function (f) {
@@ -107,16 +111,27 @@
       var list = placesFor(building.value, floorSel.value);
       placeSel.innerHTML = '<option value="">' + esc(tx('Choose a place', 'Yer seç')) + '</option>' +
         list.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(lang() === 'tr' ? p.tr : p.en) + '</option>'; }).join('');
-      // A car park has no floor; outside floors still offer it.
-      if (!list.length) placeSel.innerHTML = '<option value="other">' + esc(tx('Other', 'Diğer')) + '</option>';
     }
-    fillFloors(); fillPlaces();
+    function toggle() {
+      var has = known(building.value);
+      var fg = floorSel.closest('.form-group'), pg = placeGroup;
+      if (fg) fg.style.display = has ? '' : 'none';
+      if (pg) pg.style.display = has ? '' : 'none';
+      floorSel.disabled = !has;
+      placeSel.disabled = !has;
+      floorSel.required = has;
+      placeSel.required = has;
+      locIn.required = !has;
+      if (lab) lab.textContent = has ? tx('Details (optional)', 'Ayrıntı (isteğe bağlı)')
+                                     : tx('Where exactly', 'Tam olarak nerede');
+    }
+    fillFloors(); fillPlaces(); toggle();
 
     // Changing the building rebuilds both steps below it; changing the floor
     // rebuilds the places on it. A photo's position only suggests the building
     // (photo.js selects it and says so), so nothing here is decided silently.
     building.addEventListener('change', function () {
-      fillFloors(); fillPlaces();
+      fillFloors(); fillPlaces(); toggle();
       // The old form copied the building name into the written location. The
       // details box is the reporter's own words now, so that copy is undone.
       setTimeout(function () {
@@ -129,10 +144,10 @@
     // The stored location text is the place plus the details, so cards, search and
     // the map popups keep reading one plain sentence.
     form.addEventListener('submit', function () {
-      var pName = placeName(placeSel.value), details = String(locIn.value || '').trim();
+      var pName = placeSel.disabled ? '' : placeName(placeSel.value), details = String(locIn.value || '').trim();
       var line = pName || '';
       if (details) line = line ? line + ' \u00b7 ' + details : details;
-      if (!line) line = floorName(floorSel.value) || tx('Campus', 'Kampüs');
+      if (!line) line = (floorSel.disabled ? '' : floorName(floorSel.value)) || tx('Campus', 'Kampüs');
       locIn.value = line.slice(0, 100);
     }, true);
   }
@@ -143,12 +158,10 @@
     var fs = document.getElementById('floorFilter');
     var ps = document.getElementById('placeFilter');
     if (fs && fs.options.length <= 1) {
-      var allFloors = (LOC.defaultFloors || []).map(function (f) { return f.id; });
       fs.innerHTML = '<option value="all">' + esc(tx('Every floor', 'Tüm katlar')) + '</option>' +
-        (LOC.defaultFloors || []).map(function (f) {
+        (LOC.floors || []).map(function (f) {
           return '<option value="' + esc(f.id) + '">' + esc(lang() === 'tr' ? f.tr : f.en) + '</option>';
         }).join('');
-      void allFloors;
     }
     if (ps && ps.options.length <= 1) {
       ps.innerHTML = '<option value="all">' + esc(tx('Every place', 'Tüm yerler')) + '</option>' +
