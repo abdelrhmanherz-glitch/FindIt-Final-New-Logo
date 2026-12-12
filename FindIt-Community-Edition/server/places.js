@@ -9,9 +9,12 @@ const PLACES = [
   { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.5702674, lng: 34.9822625 },
   { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.5731584, lng: 34.9845886 },
   { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
-  { id: 'kutuphane', en: 'Library (Kütüphane)', tr: 'Kütüphane', area: 'north', lat: 40.570889, lng: 34.981059 },
-  { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.570980, lng: 34.981220 },
-  { id: 'iktisat', en: 'Economics Faculty', tr: 'İktisat Fakültesi', area: 'north', lat: 40.571980, lng: 34.986090 },
+  // Library, dining hall and the social centre are the same block: the Sosyal Yaşam
+  // ve Kültür Merkezi building. Small offsets keep three labels readable at zoom 18.
+  { id: 'kutuphane', en: 'Library (Kütüphane)', tr: 'Kütüphane', area: 'north', lat: 40.571800, lng: 34.985990 },
+  { id: 'sosyal', en: 'Social Life & Culture Centre', tr: 'Sosyal Yaşam ve Kültür Merkezi', area: 'north', lat: 40.571980, lng: 34.986090 },
+  { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.572160, lng: 34.986190 },
+  { id: 'rektorluk', en: 'Rectorate (Rektörlük)', tr: 'Rektörlük', area: 'north', lat: 40.570889, lng: 34.981059 },
   // Ulukavak campus
   { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.5667847, lng: 34.9331085 },
   { id: 'fenedebiyat', en: 'Arts & Sciences Faculty', tr: 'Fen-Edebiyat Fakültesi', area: 'ulukavak', lat: 40.5667827, lng: 34.9335384 },
@@ -39,7 +42,8 @@ const ALIASES = [
   { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane'] },
   { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane', 'kuzey kampüs', 'kuzey kampus', 'north campus', 'student center', 'kavşak', 'kavsak', 'rektörlük', 'rektorluk', 'rectorate', 'auditorium', 'parking', 'otopark'] },
   { id: 'yemekhane', words: ['yemekhane', 'cafeteria', 'canteen', 'kantin', 'campus cafe'] },
-  { id: 'iktisat', words: ['iktisat', 'iktisadi', 'iibf', 'economics', 'işletme', 'isletme'] },
+  { id: 'sosyal', words: ['sosyal yaşam', 'sosyal yasam', 'kültür merkezi', 'kultur merkezi', 'culture centre', 'culture center'] },
+  { id: 'rektorluk', words: ['rektörlük', 'rektorluk', 'rectorate'] },
   { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
   { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
   { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
@@ -47,7 +51,7 @@ const ALIASES = [
   { id: 'saglik', words: ['sağlık bilimleri', 'saglik bilimleri', 'health sciences'] },
   { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar', 'fine arts', 'arts building'] },
   { id: 'myo', words: ['meslek yüksekokulu', 'vocational'] },
-  { id: 'iibf', words: ['akkent', 'a kent'] },
+  { id: 'iibf', words: ['iktisadi', 'iibf', 'economics', 'iktisat', 'işletme', 'isletme', 'akkent'] },
   { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi', 'hastane', 'hospital'] }
 ];
 
@@ -149,6 +153,12 @@ function migrate(db) {
     // The old combined "Rectorate · North Campus" pin is the library building.
     if ((it.building === 'rektorluk' || it.building === 'kampus') && !get(it.building)) {
       it.building = 'kutuphane';
+      n++;
+      continue;
+    }
+    if (it.building === 'kutuphane' && it.lat && Math.abs(it.lat - 40.570889) < 0.0003 && Math.abs(it.lng - 34.981059) < 0.0003) {
+      it.lat = 40.571800;
+      it.lng = 34.985990;
       n++;
       continue;
     }
