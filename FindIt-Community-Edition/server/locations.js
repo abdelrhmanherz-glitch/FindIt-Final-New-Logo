@@ -1,25 +1,25 @@
 // server/locations.js : the campus location tree, in one editable file.
 // A report says where it was found in three steps: building -> floor -> place.
-// Everything the form offers comes from here, so adding a real room later is an
-// edit to this file and nothing else. The map's building ids are the same ids used
-// in server/places.js, so a report still lands on the right pin.
+// Every list below is the real layout of that building, as he described it; there
+// is no shared template, because no two buildings are the same. A building with no
+// entry here offers no floor and no place at all - only the optional details box -
+// rather than an invented list. Adding a building later is a small edit to this file.
 //
-// Structure he gave: Engineering, Sports and Theology each have a ground floor and
-// first/second/third floors with the cafeteria and the other rooms inside; the
-// yemekhane block has a ground floor, a first and a second floor, and the third
-// floor of that block is the library. The library is therefore a place on floor 3
-// of the yemekhane block, not a separate building.
+// Floor numbering follows his wording: "ground floor" and "first floor" are Floor 1,
+// so Engineering Floor 1 is the entrance level with the cafeteria.
 
-// Every place type a floor can offer. `library` exists so the yemekhane block's
-// third floor can name it.
+// Every place that can appear anywhere on campus.
 const PLACES = [
   { id: 'cafeteria', en: 'Cafeteria / canteen', tr: 'Kafeterya / kantin' },
+  { id: 'dininghall', en: 'Dining hall', tr: 'Yemekhane' },
+  { id: 'games', en: 'Games area (chess etc.)', tr: 'Oyun alanı (satranç vb.)' },
+  { id: 'amphitheatre', en: 'Lecture hall (amphitheatre)', tr: 'Amfi' },
   { id: 'classroom', en: 'Classroom', tr: 'Derslik' },
+  { id: 'teachers', en: "Teachers' rooms", tr: 'Öğretim görevlileri odaları' },
+  { id: 'admin', en: 'Administrative offices', tr: 'İdari ofisler' },
   { id: 'library', en: 'Library', tr: 'Kütüphane' },
   { id: 'study', en: 'Study area', tr: 'Çalışma alanı' },
   { id: 'lab', en: 'Laboratory', tr: 'Laboratuvar' },
-  { id: 'office', en: 'Office', tr: 'Ofis' },
-  { id: 'teachers', en: "Teachers' room", tr: 'Öğretmenler odası' },
   { id: 'stairs', en: 'Stairs', tr: 'Merdiven' },
   { id: 'entrance', en: 'Entrance', tr: 'Giriş' },
   { id: 'bathroom', en: 'Bathroom', tr: 'Tuvalet' },
@@ -28,61 +28,64 @@ const PLACES = [
   { id: 'other', en: 'Other', tr: 'Diğer' }
 ];
 
-const ALL = PLACES.map(p => p.id);
-const FLOOR_PLACES = ['cafeteria', 'classroom', 'lab', 'office', 'teachers', 'stairs', 'entrance', 'bathroom', 'corridor', 'other'];
-
-function floor(id, en, tr, places) {
-  return { id: id, en: en, tr: tr, places: places || FLOOR_PLACES };
-}
-
-// Buildings with the floors and places known so far. A building not listed here
-// falls back to the plain ground/1/2/3 list below, never to invented rooms.
+// One entry per building on the map. `floors` is that building's real floors, each
+// with only the places that actually exist on it.
 const BUILDINGS = {
   muhendislik: [
-    floor('ground', 'Ground floor', 'Zemin kat'),
-    floor('1', 'Floor 1', '1. kat'),
-    floor('2', 'Floor 2', '2. kat'),
-    floor('3', 'Floor 3', '3. kat')
-  ],
-  spor: [
-    floor('ground', 'Ground floor', 'Zemin kat'),
-    floor('1', 'Floor 1', '1. kat'),
-    floor('2', 'Floor 2', '2. kat'),
-    floor('3', 'Floor 3', '3. kat')
+    { id: '1', en: 'Floor 1 (ground)', tr: '1. kat (zemin)', places: ['cafeteria', 'teachers', 'admin'] },
+    { id: '2', en: 'Floor 2', tr: '2. kat', places: ['amphitheatre', 'classroom'] },
+    { id: '3', en: 'Floor 3', tr: '3. kat', places: ['amphitheatre', 'classroom'] },
+    // The part of the building that is only teachers' rooms and administrative
+    // offices. It is inside the same building on the map, so it is a block you
+    // pick instead of a floor.
+    { id: 'blok', en: 'Teachers / administrative block', tr: 'Hocalar ve idari blok', places: ['teachers', 'admin'] }
   ],
   ilahiyat: [
-    floor('ground', 'Ground floor', 'Zemin kat'),
-    floor('1', 'Floor 1', '1. kat'),
-    floor('2', 'Floor 2', '2. kat'),
-    floor('3', 'Floor 3', '3. kat')
+    { id: '1', en: 'Floor 1 (ground)', tr: '1. kat (zemin)', places: ['cafeteria'] },
+    { id: '2', en: 'Floor 2', tr: '2. kat', places: ['amphitheatre', 'classroom'] },
+    { id: '3', en: 'Floor 3', tr: '3. kat', places: ['amphitheatre', 'classroom'] }
   ],
-  // The yemekhane block: ground, 1 and 2 are the dining hall and its rooms; the
-  // third floor is the library.
+  // The dining hall block: floor 1 is split in two, floor 2 is all dining hall,
+  // and floor 3 is the library.
   yemekhane: [
-    floor('ground', 'Ground floor', 'Zemin kat', ['cafeteria', 'entrance', 'bathroom', 'stairs', 'other']),
-    floor('1', 'Floor 1', '1. kat', ['cafeteria', 'bathroom', 'stairs', 'corridor', 'other']),
-    floor('2', 'Floor 2', '2. kat', ['study', 'bathroom', 'stairs', 'corridor', 'office', 'other']),
-    floor('3', 'Floor 3', '3. kat', ['library', 'study', 'bathroom', 'stairs', 'corridor', 'other'])
+    { id: '1', en: 'Floor 1 (ground)', tr: '1. kat (zemin)', places: ['dininghall', 'games'] },
+    { id: '2', en: 'Floor 2', tr: '2. kat', places: ['dininghall'] },
+    { id: '3', en: 'Floor 3', tr: '3. kat', places: ['library'] }
   ]
+  // Rectorate, Sports, and the rest have no layout yet. They get no floor and no
+  // place list until he gives one.
 };
 
-// Used for a building whose real floors are not known yet.
-const DEFAULT_FLOORS = [
-  floor('ground', 'Ground floor', 'Zemin kat', ALL),
-  floor('1', 'Floor 1', '1. kat', ALL),
-  floor('2', 'Floor 2', '2. kat', ALL),
-  floor('3', 'Floor 3', '3. kat', ALL)
-];
+// A building the form has never heard of is offered exactly as it is: the building
+// itself, then the details box.
+const DEFAULT_FLOORS = [];
 
 function floorsFor(buildingId) {
-  const rows = BUILDINGS[buildingId] || DEFAULT_FLOORS;
-  return rows.map(f => ({ id: f.id, en: f.en, tr: f.tr, places: f.places.slice() }));
+  return (BUILDINGS[buildingId] || DEFAULT_FLOORS).map(f => ({
+    id: f.id, en: f.en, tr: f.tr, places: f.places.slice()
+  }));
 }
 
 function placesFor(buildingId, floorId) {
   const f = floorsFor(buildingId).filter(x => x.id === floorId)[0];
-  const ids = f ? f.places : ALL;
-  return PLACES.filter(p => ids.indexOf(p.id) !== -1).map(p => ({ id: p.id, en: p.en, tr: p.tr }));
+  if (!f) return [];
+  return PLACES.filter(p => f.places.indexOf(p.id) !== -1).map(p => ({ id: p.id, en: p.en, tr: p.tr }));
+}
+
+// Every floor and every place that some building actually has, for the filters.
+function allFloors() {
+  const seen = {}, out = [];
+  Object.keys(BUILDINGS).forEach(k => BUILDINGS[k].forEach(f => {
+    if (seen[f.id]) return;
+    seen[f.id] = 1;
+    out.push({ id: f.id, en: f.en, tr: f.tr });
+  }));
+  return out;
+}
+function allPlaces() {
+  const seen = {};
+  Object.keys(BUILDINGS).forEach(k => BUILDINGS[k].forEach(f => f.places.forEach(p => { seen[p] = 1; })));
+  return PLACES.filter(p => seen[p.id]);
 }
 
 // A stored floor is an id from the list above; an old report may carry a number
@@ -90,11 +93,11 @@ function placesFor(buildingId, floorId) {
 function floorId(value) {
   const v = String(value == null ? '' : value).trim().toLowerCase();
   if (!v) return '';
-  const all = DEFAULT_FLOORS.concat([].concat.apply([], Object.keys(BUILDINGS).map(k => BUILDINGS[k])));
-  for (const f of all) {
+  for (const f of allFloors()) {
     if (f.id === v || String(f.en).toLowerCase() === v || String(f.tr).toLowerCase() === v) return f.id;
   }
-  if (/^\d+$/.test(v)) return v === '0' ? 'ground' : v;
+  if (/^\d+$/.test(v)) return v === '0' ? '1' : v;
+  if (v.indexOf('blok') === 0 || v.indexOf('block') === 0) return 'blok';
   return v.slice(0, 12);
 }
 
@@ -111,9 +114,9 @@ function label(rows, id, lang) {
 function list(places) {
   const rows = (places || []).map(p => ({
     id: p.id, en: p.en, tr: p.tr,
-    floors: floorsFor(p.id).map(f => ({ id: f.id, en: f.en, tr: f.tr, places: f.places.slice() }))
+    floors: floorsFor(p.id)
   }));
-  return { places: PLACES, defaultFloors: DEFAULT_FLOORS.map(f => ({ id: f.id, en: f.en, tr: f.tr, places: f.places.slice() })), buildings: rows };
+  return { places: allPlaces(), floors: allFloors(), buildings: rows };
 }
 
-module.exports = { PLACES, DEFAULT_FLOORS, BUILDINGS, floorsFor, placesFor, floorId, placeId, label, list };
+module.exports = { PLACES, BUILDINGS, floorsFor, placesFor, allFloors, allPlaces, floorId, placeId, label, list };
