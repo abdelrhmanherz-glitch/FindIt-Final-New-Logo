@@ -18,7 +18,7 @@
     const el = $('#settingsMessage');
     if (!el) return;
     el.textContent = msg;
-    el.style.color = bad ? '#e5484d' : '#2ee6c5';
+    el.style.color = bad ? '#e5484d' : '#4f8fd0';
   }
 
   async function load() {
