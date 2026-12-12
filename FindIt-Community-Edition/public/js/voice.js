@@ -432,11 +432,11 @@
       '.voice-panel .mic-state{margin:2px 0 6px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}',
       '.voice-panel .langs{display:flex;gap:4px;margin:0 6px 0 auto;padding:0}',
       '.voice-panel .langs button{padding:2px 8px;font-size:11px;line-height:1.4;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}',
-      '.voice-panel .langs button.on{background:#38bdf8;color:#062033;border-color:#38bdf8;font-weight:700}',
+      '.voice-panel .langs button.on{background:#6ba3e0;color:#062033;border-color:#6ba3e0;font-weight:700}',
       '.chat-header .langs{display:flex;gap:4px;margin:0 8px 0 auto}',
       '.chat-window > .voice-panel{order:5}',
       '.voice-panel .wake{display:flex;align-items:center;gap:8px;margin:4px 0 2px;font-size:12px;cursor:pointer}',
-      '.voice-panel .wake input{width:16px;height:16px;accent-color:#38bdf8}',
+      '.voice-panel .wake input{width:16px;height:16px;accent-color:#6ba3e0}',
       '.voice-panel .shortcut{margin:2px 0 0;font-size:11px;opacity:.6}',
       '.voice-btn{display:none!important}',
       '.voice-panel.embedded{position:static;inset:auto;left:auto;top:auto;bottom:auto;right:auto;width:100%;max-width:none;max-height:none;box-shadow:none;border:0;background:transparent;padding:0;margin:0 0 8px}',
@@ -2296,4 +2296,3 @@
     setTimeout(relabel, 300);
   });
 })();
-
