@@ -91,3 +91,5 @@
  .map-popup-photo,.map-popup-noimg{width:58px;height:58px}
  .map-popup-wrap .leaflet-popup-content{margin:9px 10px}
 }
+
+.map-popup-more{margin:8px 0 0;font-size:11.5px;color:var(--muted);border-top:1px solid var(--border);padding-top:8px}
