@@ -440,7 +440,10 @@ async function transcribe(key, base64, mime, lang) {
  function ask(model, config) {
  return (async function () {
  const controller = new AbortController();
- const timer = setTimeout(function () { controller.abort(); }, 5000);
+ // A short clip usually comes back in three or four seconds, but the first model is
+ // sometimes slower than that; five seconds turned a good recording into an empty
+ // answer. Nine leaves room without making a real failure wait long.
+ const timer = setTimeout(function () { controller.abort(); }, 9000);
  try {
  const response = await fetch(
  'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
