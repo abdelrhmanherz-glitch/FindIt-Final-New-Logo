@@ -212,7 +212,7 @@
         html: '<span class="map-place-dot"></span><span class="map-place-name" style="top:' + (dy - 3) + 'px">' + esc(short) + '</span>',
         iconSize: [10, 10], iconAnchor: [5, 5]
       });
-      var placeMarker = window.L.marker([p.lat, p.lng], { icon: icon, title: name, keyboard: false, zIndexOffset: -500 })
+      var placeMarker = window.L.marker([p.lat, p.lng], { icon: icon, title: name, keyboard: false, zIndexOffset: -500, pane: (state.map && state.map.getPane('placeLabels')) ? 'placeLabels' : 'markerPane' })
         .addTo(state.placeLayer);
       placeMarker.on('click', function () {
         selectPlace(p.id);
@@ -326,6 +326,12 @@
     // Satellite first, the way a phone map shows a campus: the buildings are
     // recognisable from above. The street map stays one tap away in the layer
     // control, and the labels ride on top of the imagery.
+    // Place names live in their own pane above the pins, so a photo pin never
+    // hides the name of the building it belongs to.
+    state.map.createPane('placeLabels');
+    var lp = state.map.getPane('placeLabels');
+    lp.style.zIndex = 650;
+    lp.style.pointerEvents = 'auto';
     var satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 20, maxNativeZoom: 18,
       attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics'
