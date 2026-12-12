@@ -15,7 +15,7 @@
       empty: 'No report with a place yet. Add one and it appears here.',
       count: function (n) { return n + (n === 1 ? ' report on the map' : ' reports on the map'); },
       floor: 'Floor', room: 'Room', open: 'Open', photoSpot: 'Taken at this spot',
-      reports: function (n) { return n + ' reports here'; }
+      reports: function (n) { return n + ' reports here'; }, more: function (n) { return '+' + n + ' more in the list below'; }
     },
     tr: {
       eyebrow: 'KAMPÜS HARİTASI', title: 'Eşyaların kaybolduğu ve bulunduğu yerler',
@@ -24,7 +24,7 @@
       empty: 'Henüz yeri olan ilan yok. Bir tane ekle, burada görünsün.',
       count: function (n) { return 'Haritada ' + n + ' ilan'; },
       floor: 'Kat', room: 'Oda', open: 'Aç', photoSpot: 'Fotoğrafın çekildiği yer',
-      reports: function (n) { return 'Burada ' + n + ' ilan'; }
+      reports: function (n) { return 'Burada ' + n + ' ilan'; }, more: function (n) { return 'Listede ' + n + ' tane daha'; }
     }
   };
   function lang() { return (localStorage.getItem('fi-lang') || 'en') === 'tr' ? 'tr' : 'en'; }
@@ -114,7 +114,9 @@
   function popupHtml(spot) {
     var L = t();
     var head = placeName(spot.building) || (spot.geo ? L.photoSpot : '');
-    var rows = spot.items.map(function (x) {
+    var shown = spot.items.slice(0, 3);
+    var rest = spot.items.length - shown.length;
+    var rows = shown.map(function (x) {
       var line = placeLine(x);
       var photo = typeof x.image === 'string' && x.image.indexOf('data:image/') === 0
         ? '<img class="map-popup-photo" src="' + esc(x.image) + '" alt="">'
@@ -125,7 +127,7 @@
     }).join('');
     return '<div class="map-popup">' +
       (head ? '<div class="map-popup-head">' + esc(head) + (spot.items.length > 1 ? '<span>' + esc(L.reports(spot.items.length)) + '</span>' : '') + '</div>' : '') +
-      rows + '</div>';
+      rows + (rest > 0 ? '<p class="map-popup-more">' + esc(L.more(rest)) + '</p>' : '') + '</div>';
   }
 
   function fitToPins() {
@@ -164,7 +166,7 @@
     spots().forEach(function (spot) {
       var m = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(spot), title: placeName(spot.building) || spot.items[0].title }).addTo(state.markers);
       spot.items.forEach(function (x) { state.byId[x.id] = m; });
-      m.bindPopup(popupHtml(spot), { maxWidth: 280, minWidth: 180, className: 'map-popup-wrap', autoPanPadding: [24, 24] });
+      m.bindPopup(popupHtml(spot), { maxWidth: 280, minWidth: 180, className: 'map-popup-wrap', autoPan: true, keepInView: true, autoPanPaddingTopLeft: [16, 44], autoPanPaddingBottomRight: [16, 16] });
       m.on('click', function () { m.openPopup(); });
     });
   }
