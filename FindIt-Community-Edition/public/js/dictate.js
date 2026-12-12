@@ -11,6 +11,7 @@
     var l = lastPicked || localStorage.getItem('fi-voice-lang') || localStorage.getItem('fi-lang') || 'en';
     return (l === 'tr' || l === 'ar') ? l : 'en';
   }
+  window.fiPickedLang = function () { return siteLang(); };
   function isTr() { return siteLang() === 'tr'; }
   function langTag() {
     var l = siteLang();
@@ -46,7 +47,7 @@
 
   var btn = null, labelEl = null, statusEl = null;
   var state = 'idle';
-  var rec = null, prefix = '', base = '', acc = '', live = '', heard = false;
+  var rec = null, prefix = '', committed = '', interim = '', processed = 0, heard = false;
 
   function box() { return document.getElementById('aiInput'); }
   function style() {
@@ -72,10 +73,18 @@
     document.head.appendChild(s);
   }
   function say(msg) { if (statusEl) statusEl.textContent = msg || ''; }
+  function squash(x) { return String(x || '').replace(/\s+/g, ' ').trim(); }
+  function commit(txt) {
+    txt = squash(txt);
+    if (!txt) return;
+    // Never add words the committed text already ends with.
+    if (committed === txt || committed.slice(-txt.length - 1) === ' ' + txt) return;
+    committed = squash(committed + ' ' + txt);
+  }
   function paint() {
     var f = box();
     if (!f) return;
-    f.value = [prefix.trim(), (base + ' ' + acc + ' ' + live).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ');
+    f.value = [prefix.trim(), committed, interim].filter(Boolean).join(' ');
     f.dispatchEvent(new Event('input', { bubbles: true }));
   }
   function setState(next) {
@@ -93,23 +102,27 @@
     var f = box();
     if (!f) return;
     prefix = f.value || '';
-    base = ''; acc = ''; live = ''; heard = false;
+    committed = ''; interim = ''; processed = 0; heard = false;
     say('');
     try { rec = new SR(); } catch (e) { say('recognition-failed (' + browserName() + ')'); return; }
     rec.lang = langTag();
     rec.interimResults = true;
-    rec.continuous = true;
+    rec.continuous = false;   // one utterance per session; onend starts the next, so Android's cumulative results cannot pile up
     rec.maxAlternatives = 1;
     rec.onresult = function (ev) {
-      var fin = '', itr = '';
-      for (var i = 0; i < ev.results.length; i++) {
-        var r = ev.results[i];
-        var txt = (r[0] && r[0].transcript) || '';
-        if (r.isFinal) fin += txt; else itr += txt;
+      var res = ev.results, n = res.length;
+      // Commit each newly final result exactly once, then show only the newest
+      // unfinished result as the interim text.
+      while (processed < n && res[processed].isFinal) {
+        commit((res[processed][0] && res[processed][0].transcript) || '');
+        processed++;
       }
-      acc = fin;
-      live = itr;
-      if ((fin + itr).trim()) heard = true;
+      interim = '';
+      if (n > processed) {
+        var last = res[n - 1];
+        if (!last.isFinal) interim = squash((last[0] && last[0].transcript) || '');
+      }
+      if ((committed + interim).length) heard = true;
       if (state === 'rec') paint();
     };
     rec.onerror = function (ev) {
@@ -125,14 +138,12 @@
         : ''));
     };
     rec.onend = function () {
+      // A session that ended on unfinished words keeps them; interim is then dropped.
+      commit(interim);
+      interim = ''; processed = 0;
       if (state === 'rec') {
-        // A new session starts with empty results, so keep what was heard so far and
-        // pick up the language again in case he changed it.
-        base = (base + ' ' + acc + ' ' + live).replace(/\s+/g, ' ').trim();
-        acc = ''; live = '';
         rec.lang = langTag();
         setState('rec');
-        // Chrome ends a session after a pause; keep listening until he taps again.
         try { rec.start(); return; } catch (e) { /* fall through */ }
       }
       if (state === 'sending') finish();
@@ -152,11 +163,10 @@
 
   function finish() {
     if (state === 'idle') return;
-    acc = (base + ' ' + acc + ' ' + live).replace(/\s+/g, ' ').trim();
-    base = '';
-    live = '';
+    commit(interim);
+    interim = '';
     rec = null;
-    if (!heard && !acc) {
+    if (!heard && !committed) {
       setState('idle');
       say(t('quiet'));
       return;
