@@ -766,6 +766,7 @@
     if (!value) return;
     if (field) field.value = '';
     stop();
+    if (window.fiChatSubmit) { window.fiChatSubmit(value); return; }
     run(value);
   }
 
@@ -2158,6 +2159,48 @@
     if (final.reply && streamBubble) { streamBubble.textContent = final.reply; scrollLog(); }
     return execute(final.action, final.params || {});
   }
+
+  // Used by the typed chat: a sentence that is a site command (open a page, search,
+  // filter) runs here; anything else goes to the assistant's chat.
+  window.fiLocalCommand = function (text) {
+    var local = localCommand(text);
+    if (!local) return false;
+    answerLang = detectLang(text) || LANG;
+    Promise.resolve(execute(local.action, local.params || {})).catch(function () { /* answered below */ })
+      .then(function () { answerLang = null; });
+    return true;
+  };
+  window.fiServerCommand = async function (text, signal) {
+    var resp;
+    try {
+      resp = await fetch('/api/ai/voice/stream', {
+        method: 'POST', signal: signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text, lang: LANG })
+      });
+    } catch (e) { return false; }
+    if (!resp || !resp.ok || !resp.body || !resp.body.getReader) return false;
+    var reader = resp.body.getReader(), dec = new TextDecoder(), buf = '', final = null;
+    try {
+      for (;;) {
+        var step = await reader.read();
+        if (step.done) break;
+        buf += dec.decode(step.value, { stream: true });
+        var cut;
+        while ((cut = buf.indexOf('\n\n')) >= 0) {
+          var line = buf.slice(0, cut).replace(/^data:\s*/, '').trim();
+          buf = buf.slice(cut + 2);
+          if (!line) continue;
+          try { var m = JSON.parse(line); if (m.done) final = m; } catch (e) { /* skip */ }
+        }
+      }
+    } catch (e) { return false; }
+    if (!final || !final.action || final.action === 'unknown' || final.action === 'clarify') return false;
+    answerLang = detectLang(text) || LANG;
+    try { await execute(final.action, final.params || {}); } catch (e) { /* the page still moved */ }
+    answerLang = null;
+    return true;
+  };
 
   // One turn may be heard in up to three languages before it is handed to the model.
   var listenTries = 0;
