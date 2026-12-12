@@ -9,7 +9,9 @@ const PLACES = [
   { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.5702674, lng: 34.9822625 },
   { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.5731584, lng: 34.9845886 },
   { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
-  { id: 'kampus', en: 'Hitit University · North Campus', tr: 'Hitit Üniversitesi · Kuzey Yerleşkesi', area: 'north', lat: 40.570898, lng: 34.981061 },
+  { id: 'kutuphane', en: 'Library (Kütüphane)', tr: 'Kütüphane', area: 'north', lat: 40.570889, lng: 34.981059 },
+  { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.570980, lng: 34.981220 },
+  { id: 'iktisat', en: 'Economics Faculty', tr: 'İktisat Fakültesi', area: 'north', lat: 40.571980, lng: 34.986090 },
   // Ulukavak campus
   { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.5667847, lng: 34.9331085 },
   { id: 'fenedebiyat', en: 'Arts & Sciences Faculty', tr: 'Fen-Edebiyat Fakültesi', area: 'ulukavak', lat: 40.5667827, lng: 34.9335384 },
@@ -34,7 +36,10 @@ const CAMPUS = [
 // Old reports carry a written place. These are the words that identify one.
 const ALIASES = [
   { id: 'muhendislik', words: ['mühendislik', 'muhendislik', 'engineering', 'computer lab', 'bilgisayar'] },
-  { id: 'kampus', words: ['kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'cafeteria', 'bus stop', 'kavşak', 'kavsak', 'rektörlük', 'rektorluk', 'rectorate', 'auditorium', 'parking', 'otopark'] },
+  { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane'] },
+  { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane', 'kuzey kampüs', 'kuzey kampus', 'north campus', 'student center', 'kavşak', 'kavsak', 'rektörlük', 'rektorluk', 'rectorate', 'auditorium', 'parking', 'otopark'] },
+  { id: 'yemekhane', words: ['yemekhane', 'cafeteria', 'canteen', 'kantin', 'campus cafe'] },
+  { id: 'iktisat', words: ['iktisat', 'iktisadi', 'iibf', 'economics', 'işletme', 'isletme'] },
   { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
   { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
   { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
@@ -42,7 +47,7 @@ const ALIASES = [
   { id: 'saglik', words: ['sağlık bilimleri', 'saglik bilimleri', 'health sciences'] },
   { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar', 'fine arts', 'arts building'] },
   { id: 'myo', words: ['meslek yüksekokulu', 'vocational'] },
-  { id: 'iibf', words: ['iktisadi', 'iibf', 'economics'] },
+  { id: 'iibf', words: ['akkent', 'a kent'] },
   { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi', 'hastane', 'hospital'] }
 ];
 
@@ -141,10 +146,16 @@ function migrate(db) {
   for (const it of db.items || []) {
     // The old single "Rectorate · North Campus" pin was really the north campus
     // building; the Rectorate now has its own place in the city.
-    if (it.building === 'rektorluk' && it.lat && Math.abs(it.lat - 40.570898) < 0.0005 && Math.abs(it.lng - 34.981061) < 0.0005) {
-      it.building = 'kampus';
-      it.lat = 40.570898;
-      it.lng = 34.981061;
+    // The old combined "Rectorate · North Campus" pin is the library building.
+    if ((it.building === 'rektorluk' || it.building === 'kampus') && !get(it.building)) {
+      it.building = 'kutuphane';
+      n++;
+      continue;
+    }
+    if (it.building === 'kampus') {
+      it.building = 'kutuphane';
+      it.lat = 40.570889;
+      it.lng = 34.981059;
       n++;
       continue;
     }
