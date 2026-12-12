@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>QR code for FindIt</title>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.55 'DM Sans',system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:640px;margin:0 auto;padding:36px 18px 70px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;text-decoration:none;color:inherit}
+  .brand img{width:30px;height:30px}
+  .pill{border:1px solid var(--border);background:var(--panel);color:inherit;border-radius:999px;padding:8px 14px;text-decoration:none;font-size:14px}
+  .pill:hover{border-color:var(--aqua)}
+  h1{font-size:26px;margin:0 0 6px}
+  p.lead{margin:0 0 22px;color:var(--muted)}
+  .card{background:#fff;border-radius:22px;padding:26px;display:flex;flex-direction:column;align-items:center;gap:14px;box-shadow:0 20px 60px #0006}
+  .card img{width:100%;max-width:380px;height:auto;display:block}
+  .url{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;color:#0b1020;word-break:break-all;text-align:center}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:12px;padding:12px 18px;font-weight:800;text-decoration:none;cursor:pointer}
+  .btn.primary{background:var(--aqua);color:#09211f}
+  .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+  .hint{margin-top:18px;color:var(--muted);font-size:13px}
+  @media print{
+    body{background:#fff;color:#000}
+    .top,.row,.hint{display:none}
+    .card{box-shadow:none;padding:0}
+    .url{color:#000}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="brand" href="/"><img src="/assets/logo.svg" alt=""> FindIt</a>
+    <a class="pill" href="/">&#8599; Back to FindIt</a>
+  </div>
+  <h1>QR code for FindIt</h1>
+  <p class="lead">Point a phone camera at this code and it opens the live site. Print it for a poster, a desk card or the lost-and-found office door. <br><span style="opacity:.75">Bu kodu telefon kamerasıyla okutunca site açılır.</span></p>
+  <div class="card">
+    <img id="qrImg" alt="QR code that opens findit-vlhu.onrender.com" width="380" height="380">
+    <div class="url">https://findit-vlhu.onrender.com</div>
+  </div>
+  <div class="row">
+    <a class="btn primary" id="qrDownload" href="#" download="findit-qr.png">&#8681; Download the PNG</a>
+    <button class="btn ghost" type="button" id="qrPrint">&#128424; Print</button>
+    <a class="btn ghost" href="https://findit-vlhu.onrender.com" target="_blank" rel="noopener">Open the site &#8599;</a>
+  </div>
+  <p class="hint">The code holds only the site address. If the site ever moves to its own domain, print a new one from this page.</p>
+</div>
+<script src="/js/qr-image.js"></script>
+<script src="/js/qr.js"></script>
+</body>
+</html>
