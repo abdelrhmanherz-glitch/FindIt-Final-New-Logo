@@ -14,7 +14,9 @@ module.exports = async function (route, req, res, db, h) {
     return { ...rest, hasContact: Boolean(it.contactEmail || it.contactPhone) };
   };
   if (route === '/api/items' && req.method === 'GET') {
-    const all = require('./points').decorate(db, db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide));
+    let all = require('./points').decorate(db, db.items.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(hide));
+    // A guest never sees anyone's contact details, not even the hint that one exists.
+    if (user && user.role === 'guest') all = all.map(({ contactEmail, contactPhone, hasContact, ...rest }) => rest);
     const sp = new URL(req.url, 'http://localhost').searchParams, lim = parseInt(sp.get('limit'), 10);
     if (lim > 0) { const off = Math.max(0, parseInt(sp.get('offset'), 10) || 0); json(res, 200, all.slice(off, off + Math.min(lim, 200))); return true; }
     json(res, 200, all);
