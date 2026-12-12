@@ -34,7 +34,7 @@ st.textContent='.item-card{cursor:pointer}.ct-img{width:100%;max-height:260px;ob
 document.head.appendChild(st);
 function addFields(){
   const f=document.getElementById('reportForm');
-  if(!f||f.querySelector('[name="contactEmail"]'))return;
+  if(!f||f.querySelector('[name="contactEmail"]')||f.querySelector('[name="contactRoom"]'))return;
   const grid=f.querySelector('.form-grid');if(!grid)return;
   const mk=(label,name,type,ph)=>{const d=document.createElement('div');d.className='form-group span2';d.innerHTML='<label>'+label+' *</label><input class="field" name="'+name+'" type="'+type+'" maxlength="'+(type==='email'?120:30)+'" placeholder="'+ph+'">';return d};
   grid.appendChild(mk(L.ce,'contactEmail','email','name@example.com'));
@@ -44,6 +44,7 @@ function addFields(){
 new MutationObserver(addFields).observe(document.body,{childList:true,subtree:true});addFields();
 document.addEventListener('submit',e=>{
   const f=e.target;if(!f||f.id!=='reportForm')return;
+  if(f.querySelector('[name="contactRoom"]'))return;
   const em=(f.querySelector('[name="contactEmail"]')||{}).value||'',ph=(f.querySelector('[name="contactPhone"]')||{}).value||'';
   if(!em.trim()&&!ph.trim()){
     e.preventDefault();e.stopImmediatePropagation();
