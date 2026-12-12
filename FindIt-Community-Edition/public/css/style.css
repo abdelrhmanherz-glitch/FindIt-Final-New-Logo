@@ -74,7 +74,7 @@
 /* --- campus map: pins, popups with the item photo, list thumbs --- */
 .map-pin-dot{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);color:#0b1220;font-size:12px;font-weight:800;line-height:1}
 .map-popup-wrap .leaflet-popup-content{margin:10px 12px;min-width:0}
-.map-popup{max-width:262px}
+.map-popup{max-width:262px;max-height:258px;overflow-y:auto;overscroll-behavior:contain}
 .map-popup-head{font-weight:800;font-size:13.5px;margin-bottom:8px;line-height:1.3}
 .map-popup-head span{display:block;font-weight:600;font-size:11.5px;color:var(--muted);margin-top:2px}
 .map-popup-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border)}
@@ -87,7 +87,7 @@
 .map-row-thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:0 0 auto;display:block}
 .photo-geo{margin:8px 0 0;font-size:12.5px;color:var(--aqua)}
 @media(max-width:640px){
- .map-popup{max-width:224px}
+ .map-popup{max-width:224px;max-height:196px}
  .map-popup-photo,.map-popup-noimg{width:58px;height:58px}
  .map-popup-wrap .leaflet-popup-content{margin:9px 10px}
 }
