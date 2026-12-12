@@ -6,8 +6,8 @@
 // browser makes up.
 const PLACES = [
   // North campus (Kuzey Yerleşkesi)
-  { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.5702674, lng: 34.9822625 },
-  { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.5731584, lng: 34.9845886 },
+  { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.570649, lng: 34.982007 },
+  { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.573364, lng: 34.984484 },
   { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
   // Library, dining hall and the social centre are the same block: the Sosyal Yaşam
   // ve Kültür Merkezi building. Small offsets keep three labels readable at zoom 18.
@@ -15,13 +15,15 @@ const PLACES = [
   { id: 'sosyal', en: 'Social Life & Culture Centre', tr: 'Sosyal Yaşam ve Kültür Merkezi', area: 'north', lat: 40.571980, lng: 34.986090 },
   { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.572160, lng: 34.986190 },
   { id: 'rektorluk', en: 'Rectorate (Rektörlük)', tr: 'Rektörlük', area: 'north', lat: 40.570889, lng: 34.981059 },
+  { id: 'cami', en: 'Mosque (Cami)', tr: 'Cami', area: 'north', lat: 40.566589, lng: 34.983122 },
+  { id: 'otopark', en: 'Car park (Otopark)', tr: 'Otopark', area: 'north', lat: 40.5695741, lng: 34.9803698 },
   // Ulukavak campus
-  { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.5667847, lng: 34.9331085 },
+  { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.566628, lng: 34.933112 },
   { id: 'fenedebiyat', en: 'Arts & Sciences Faculty', tr: 'Fen-Edebiyat Fakültesi', area: 'ulukavak', lat: 40.5667827, lng: 34.9335384 },
   // City buildings
   { id: 'saglik', en: 'Health Sciences Faculty', tr: 'Sağlık Bilimleri Fakültesi', area: 'city', lat: 40.5572618, lng: 34.971132 },
-  { id: 'guzelsanatlar', en: 'Fine Arts, Design & Architecture', tr: 'Güzel Sanatlar Tasarım ve Mimarlık Fakültesi', area: 'city', lat: 40.5576755, lng: 34.9687504 },
-  { id: 'myo', en: 'Vocational School', tr: 'Meslek Yüksekokulu', area: 'city', lat: 40.5576872, lng: 34.9697003 },
+  { id: 'guzelsanatlar', en: 'Fine Arts, Design & Architecture', tr: 'Güzel Sanatlar Tasarım ve Mimarlık Fakültesi', area: 'city', lat: 40.557711, lng: 34.968838 },
+  { id: 'myo', en: 'Vocational School', tr: 'Meslek Yüksekokulu', area: 'city', lat: 40.557604, lng: 34.969747 },
   { id: 'iibf', en: 'Economics & Administrative Sciences', tr: 'İktisadi ve İdari Bilimler Fakültesi', area: 'akkent', lat: 40.5311275, lng: 34.8981489 },
   { id: 'hastane', en: 'Erol Olçok Hospital', tr: 'Erol Olçok Eğitim ve Araştırma Hastanesi', area: 'city', lat: 40.5330333, lng: 34.9264728 }
 ];
@@ -40,10 +42,12 @@ const CAMPUS = [
 const ALIASES = [
   { id: 'muhendislik', words: ['mühendislik', 'muhendislik', 'engineering', 'computer lab', 'bilgisayar'] },
   { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane'] },
-  { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane', 'kuzey kampüs', 'kuzey kampus', 'north campus', 'student center', 'kavşak', 'kavsak', 'rektörlük', 'rektorluk', 'rectorate', 'auditorium', 'parking', 'otopark'] },
+  { id: 'kutuphane', words: ['kütüphane', 'kutuphane', 'library', 'merkez kütüphane', 'kuzey kampüs', 'kuzey kampus', 'north campus', 'student center', 'kavşak', 'kavsak', 'rektörlük', 'rektorluk', 'rectorate', 'auditorium'] },
   { id: 'yemekhane', words: ['yemekhane', 'cafeteria', 'canteen', 'kantin', 'campus cafe'] },
   { id: 'sosyal', words: ['sosyal yaşam', 'sosyal yasam', 'kültür merkezi', 'kultur merkezi', 'culture centre', 'culture center'] },
   { id: 'rektorluk', words: ['rektörlük', 'rektorluk', 'rectorate'] },
+  { id: 'cami', words: ['cami', 'mosque', 'mescit'] },
+  { id: 'otopark', words: ['otopark', 'car park', 'parking'] },
   { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
   { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
   { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
