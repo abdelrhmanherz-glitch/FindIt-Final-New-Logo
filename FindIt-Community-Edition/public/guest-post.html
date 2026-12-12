@@ -16,9 +16,8 @@ fieldset{border:1px solid var(--border);border-radius:8px;padding:10px;margin:0;
 <main><h1>Bulunan eşya bildir</h1>
 <form id="guestForm">
 <label>Eşya adı<input name="title" minlength="3" maxlength="90" autocomplete="off" required></label>
-<label>Kategori<select name="category" required><option value="Electronics">Elektronik</option><option value="Accessories">Aksesuar</option><option value="Keys">Anahtarlar</option><option value="Bags">Çantalar</option><option value="Documents">Belgeler</option><option value="Other">Diğer</option></select></label>
-<label>Teslim alınacak güvenlik odası<select name="contactRoom" required><option value="">Seçin</option></select></label>
-<label>Açıklama<textarea name="description" rows="3" maxlength="700" placeholder="Renk, marka ve ayırt edici bilgiler"></textarea></label>
+<label>Bulunduğu yer<textarea name="description" rows="2" maxlength="700" placeholder="Örn. giriş katı, merdiven yanı" required></textarea></label>
+<label>Teslim alınacak bina ve güvenlik odası<select name="contactRoom" required><option value="">Seçin</option></select></label>
 <fieldset><legend>Fotoğraf</legend><label>Kamerayla çek<input id="guestPhotoCam" type="file" accept="image/*" capture="environment"></label><label>Galeriden seç<input id="guestPhotoGal" type="file" accept="image/*"></label><img id="guestPreview" alt="Seçilen eşyanın fotoğrafı" hidden></fieldset>
 <button type="submit" disabled>İlanı yayınla</button><p id="guestStatus" role="status" aria-live="polite"></p>
 </form></main>
