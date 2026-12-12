@@ -37,17 +37,47 @@
     idle: { en: 'Tap to speak', tr: 'Konusmak icin dokun' },
     rec: { en: 'Recording... tap to send', tr: 'Kaydediyorum... gondermek icin dokun' },
     sending: { en: 'Sending...', tr: 'Gonderiliyor...' },
+    starting: { en: 'Opening the microphone...', tr: 'Mikrofon aciliyor...' },
     noSupport: {
       en: 'This browser has no speech recognition. Type your message instead.',
       tr: 'Bu tarayicida konusma tanima yok. Mesajini yazarak gonder.'
     },
-    quiet: { en: 'No words were heard. Tap and speak.', tr: 'Soz duyulmadi. Dokun ve konus.' }
+    quiet: { en: 'I did not catch that. Tap and speak, or type your message.', tr: 'Bir sey duyamadim. Dokunup konus ya da mesajini yaz.' },
+    blocked: { en: 'The microphone is blocked for this site. Allow it from the address bar, then tap again, or type your message.', tr: 'Mikrofon bu site icin kapali. Adres cubugundan izin ver ve tekrar dokun ya da mesajini yaz.' },
+    noDevice: { en: 'No microphone was found on this computer. Type your message instead.', tr: 'Bu bilgisayarda mikrofon bulunamadi. Mesajini yazarak gonder.' },
+    busy: { en: 'Another app is using the microphone. Close it, then tap again, or type your message.', tr: 'Mikrofonu baska bir uygulama kullaniyor. Kapatip tekrar dokun ya da mesajini yaz.' },
+    failed: { en: 'The microphone could not start. Type your message instead.', tr: 'Mikrofon baslatilamadi. Mesajini yazarak gonder.' },
+    net: { en: 'The speech service could not be reached. Type your message instead.', tr: 'Konusma servisine ulasilamadi. Mesajini yazarak gonder.' }
   };
   function t(k) { var r = T[k] || {}; return r[isTr() ? 'tr' : 'en'] || ''; }
 
   var btn = null, labelEl = null, statusEl = null;
   var state = 'idle';
   var rec = null, prefix = '', committed = '', interim = '', processed = 0, heard = false;
+  // Desktop Chrome often starts the browser's own recogniser and ends it again without
+  // a word and without an error. So on a desktop (no touch) the microphone records and
+  // the server writes the words; phones keep the browser recogniser, which shows words
+  // while he talks. 'mode' says which one this tap is using.
+  var mode = '';
+  var stream = null, recorder = null, chunks = [], recTimer = null, srStarted = false, srTimer = null;
+
+  function desktop() {
+    var ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile|SamsungBrowser|CriOS|FxiOS/.test(ua)) return false;
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return false;
+    return true;
+  }
+  function micError(e) {
+    var n = (e && (e.name || e.code)) || '';
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return t('blocked');
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return t('noDevice');
+    if (n === 'NotReadableError' || n === 'TrackStartError') return t('busy');
+    return t('failed');
+  }
+  function dropStream() {
+    if (stream) { try { stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) { /* already stopped */ } }
+    stream = null;
+  }
 
   function box() { return document.getElementById('aiInput'); }
   function style() {
@@ -91,24 +121,108 @@
     state = next;
     if (!btn) return;
     btn.classList.toggle('rec', next === 'rec');
-    btn.classList.toggle('sending', next === 'sending');
-    labelEl.textContent = next === 'rec' ? t('rec') + ' (' + langTag() + ')' : (next === 'sending' ? t('sending') : t('idle'));
+    btn.classList.toggle('sending', next === 'sending' || next === 'starting');
+    labelEl.textContent = next === 'rec' ? t('rec') + ' (' + langTag() + ')'
+      : next === 'sending' ? t('sending')
+      : next === 'starting' ? t('starting') : t('idle');
     btn.setAttribute('aria-label', labelEl.textContent);
   }
 
+  function submitNow() {
+    var f = box();
+    if (f && f.form) f.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
   function start() {
-    var SR = recognizer();
-    if (!SR) { say(t('noSupport') + ' (' + browserName() + ')'); return; }
+    if (state !== 'idle') return;
     var f = box();
     if (!f) return;
     prefix = f.value || '';
     committed = ''; interim = ''; processed = 0; heard = false;
     say('');
-    try { rec = new SR(); } catch (e) { say('recognition-failed (' + browserName() + ')'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say(t('failed')); return; }
+    setState('starting');
+    // Ask for the microphone first, before any recognition. On a first visit this is what
+    // makes the browser show its permission prompt, and a refusal comes back here as a
+    // clear sentence instead of an empty recording.
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .then(function (st) {
+        stream = st;
+        if (state !== 'starting') { dropStream(); return; }
+        // Desktop: record and let the server write the words. Phone: the browser's own
+        // recogniser, which shows the words while he talks.
+        mode = (desktop() || !recognizer()) ? 'rec' : 'sr';
+        if (mode === 'rec') record(); else listen();
+      }, function (e) {
+        setState('idle');
+        say(micError(e));
+      });
+  }
+
+  // ---- record, upload, put the words in the box ----
+  function record() {
+    chunks = [];
+    try {
+      recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
+    } catch (e) {
+      try { recorder = new MediaRecorder(stream); } catch (err) { recorder = null; }
+    }
+    if (!recorder) { dropStream(); setState('idle'); say(t('failed')); return; }
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = upload;
+    try { recorder.start(); } catch (e) { recorder = null; dropStream(); setState('idle'); say(t('failed')); return; }
+    setState('rec');
+    // Nothing else ends it: he taps again, or it stops itself after 20 seconds.
+    clearTimeout(recTimer);
+    recTimer = setTimeout(function () { if (state === 'rec' && mode === 'rec') stop(); }, 20000);
+  }
+
+  function upload() {
+    clearTimeout(recTimer);
+    var type = (recorder && recorder.mimeType) || 'audio/webm';
+    var blob = null;
+    try { blob = new Blob(chunks, { type: type }); } catch (e) { blob = null; }
+    chunks = [];
+    recorder = null;
+    dropStream();
+    if (!blob || blob.size < 1200) { setState('idle'); say(t('quiet')); return; }
+    var send = function (payload) {
+      fetch('/api/ai/voice/audio', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audio: payload.data, mime: payload.mime, lang: siteLang(), heard_only: true })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        var said = squash(j && j.heard);
+        if (!said) { setState('idle'); say(t('quiet')); return; }
+        commit(said);
+        paint();
+        setState('idle');
+        say('');
+        submitNow();
+      }).catch(function () { setState('idle'); say(t('net')); });
+    };
+    var raw = function () {
+      var reader = new FileReader();
+      reader.onload = function () { send({ data: String(reader.result || '').split(',')[1] || '', mime: type }); };
+      reader.onerror = function () { setState('idle'); say(t('failed')); };
+      reader.readAsDataURL(blob);
+    };
+    if (window.fiToWav) window.fiToWav(blob).then(send, raw); else raw();
+  }
+
+  // ---- the browser's own recogniser (phones): live words while he talks ----
+  function listen() {
+    var SR = recognizer();
+    if (!SR) { record(); return; }
+    try { rec = new SR(); } catch (e) { record(); return; }
+    srStarted = false;
     rec.lang = langTag();
     rec.interimResults = true;
     rec.continuous = false;   // one utterance per session; onend starts the next, so Android's cumulative results cannot pile up
     rec.maxAlternatives = 1;
+    rec.onstart = function () { srStarted = true; clearTimeout(srTimer); };
     rec.onresult = function (ev) {
       var res = ev.results, n = res.length;
       // Commit each newly final result exactly once, then show only the newest
@@ -127,35 +241,71 @@
     };
     rec.onerror = function (ev) {
       var code = (ev && ev.error) || 'unknown';
+      clearTimeout(srTimer);
       if (code === 'aborted') return;
-      if (code === 'no-speech' && state === 'rec') return;
-      // Any other error ends the session: show the code and go back to idle so the
-      // button never sits on Recording with nothing listening.
-      var wasRec = state === 'rec';
-      if (wasRec) { state = 'idle'; setState('idle'); rec = null; }
-      say(code + ' - ' + browserName() + (code === 'not-allowed' || code === 'service-not-allowed'
-        ? (isTr() ? ' - mikrofon iznini bu site icin ac' : ' - allow the microphone for this site')
-        : ''));
+      if (code === 'no-speech') return;   // onend decides whether to carry on
+      if (code === 'not-allowed' || code === 'service-not-allowed') { rec = null; setState('idle'); dropStream(); say(t('blocked')); return; }
+      if (code === 'audio-capture') { rec = null; setState('idle'); dropStream(); say(t('noDevice')); return; }
+      if (code === 'network' || code === 'language-not-supported') {
+        // The browser cannot reach its speech service. Record instead and let the server
+        // write the words, with the microphone we already hold.
+        rec = null;
+        mode = 'rec';
+        if (stream) { record(); } else { setState('idle'); say(t('net')); }
+        return;
+      }
+      rec = null; setState('idle'); dropStream(); say(t('failed'));
     };
     rec.onend = function () {
+      clearTimeout(srTimer);
       // A session that ended on unfinished words keeps them; interim is then dropped.
       commit(interim);
       interim = ''; processed = 0;
       if (state === 'rec') {
+        if (!srStarted) {
+          // It ended before it ever started listening: use the recording path instead.
+          rec = null;
+          mode = 'rec';
+          if (stream) record(); else { setState('idle'); say(t('failed')); }
+          return;
+        }
         rec.lang = langTag();
         setState('rec');
         try { rec.start(); return; } catch (e) { /* fall through */ }
       }
       if (state === 'sending') finish();
     };
-    // Started inside the tap, which is the user gesture the phone needs to open the mic.
-    try { rec.start(); } catch (e) { say('start-failed (' + browserName() + ')'); return; }
+    try { rec.start(); } catch (e) {
+      rec = null;
+      mode = 'rec';
+      if (stream) { record(); return; }
+      setState('idle'); say(t('failed')); return;
+    }
     setState('rec');
+    // No onstart at all means this browser will not listen: record instead.
+    clearTimeout(srTimer);
+    srTimer = setTimeout(function () {
+      if (state === 'rec' && mode === 'sr' && !srStarted) {
+        try { rec && rec.abort(); } catch (e) { /* already over */ }
+        rec = null; mode = 'rec';
+        if (stream) record(); else { setState('idle'); say(t('failed')); }
+      }
+    }, 3500);
   }
 
   function stop() {
     if (state !== 'rec') return;
     setState('sending');
+    if (mode === 'rec') {
+      clearTimeout(recTimer);
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); return; } catch (e) { /* fall through */ }
+      }
+      setState('idle');
+      dropStream();
+      say(t('quiet'));
+      return;
+    }
     if (rec) { try { rec.stop(); } catch (e) { finish(); } }
     else finish();
     setTimeout(function () { if (state === 'sending') finish(); }, 1500);
@@ -163,9 +313,11 @@
 
   function finish() {
     if (state === 'idle') return;
+    clearTimeout(srTimer);
     commit(interim);
     interim = '';
     rec = null;
+    dropStream();
     if (!heard && !committed) {
       setState('idle');
       say(t('quiet'));
@@ -173,13 +325,12 @@
     }
     paint();
     setState('idle');
-    var f = box();
-    if (f && f.form) f.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    submitNow();
   }
 
   function tap() {
     if (state === 'rec') { stop(); return; }
-    if (state === 'sending') return;
+    if (state === 'sending' || state === 'starting') return;
     start();
   }
 
