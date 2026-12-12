@@ -274,9 +274,12 @@
     // ring around it - the way a phone map fans out overlapping pins.
     if (zoom >= 17) {
       spots().forEach(function (spot) {
-        var n = spot.items.length;
-        var size = n > 8 ? 26 : n > 1 ? 34 : 46;
-        spot.items.forEach(function (x, i) {
+        var withPhoto = spot.items.filter(function (x) { return imageOf(x); });
+        var rest = spot.items.filter(function (x) { return !imageOf(x); });
+        var shown = withPhoto.slice(0, 12);
+        var n = shown.length;
+        var size = n > 6 ? 34 : n > 1 ? 40 : 46;
+        shown.forEach(function (x, i) {
           var ll = [Number(x.lat), Number(x.lng)];
           if (n > 1) {
             // Spread the pins in a spiral measured in screen pixels, so they stay
@@ -292,6 +295,16 @@
           m.bindPopup(popupHtml(one), popupOpts);
           m.on('click', function () { m.openPopup(); });
         });
+        // Reports without a photo, and any past the twelfth, ride on one quiet dot
+        // at the building so the map stays readable.
+        var hidden = rest.concat(withPhoto.slice(12));
+        if (hidden.length) {
+          var dotSpot = { items: hidden, building: spot.building, geo: spot.geo };
+          var dm = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(dotSpot, zoom), title: placeName(spot.building) || hidden[0].title, zIndexOffset: -100 }).addTo(state.markers);
+          hidden.forEach(function (x) { state.byId[x.id] = dm; });
+          dm.bindPopup(popupHtml(dotSpot), popupOpts);
+          dm.on('click', function () { dm.openPopup(); });
+        }
       });
       renderPanel();
       return;
