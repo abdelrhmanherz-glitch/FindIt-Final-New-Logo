@@ -12,7 +12,13 @@ const GUEST_ROOMS=[
 function guestKey(db){if(!db.guestKey){db.guestKey=crypto.randomBytes(18).toString('hex');save(db)}return db.guestKey}
 function guestUser(db){let g=db.users.find(x=>x.role==='guest');if(!g){g={id:'guest-desk',name:'G\u00fcvenlik Masas\u0131',email:'guest@findit.local',password:'',role:'guest',createdAt:Date.now()};db.users.push(g);save(db)}return g}
 function sameKey(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;try{return crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}catch(_){return false}}
-const GUEST_COOKIE='fi_guest_session';
+const GUEST_COOKIE='fi_guest_session', GUEST_SECONDS=2*60*60;
+function setGuestCookie(token,age){return GUEST_COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age}
+const GUEST_EXIT='<form action="/guest/exit" method="post"><button type="submit" style="font:inherit;font-weight:700;border:1px solid #22578f;border-radius:8px;padding:10px 14px;color:#22578f;background:#fff;cursor:pointer">Misafir oturumunu kapat ve siteye dön</button></form>';
+function guestRestriction(res,message){
+ res.writeHead(403,{...BASE,'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+ return res.end('<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Misafir oturumu · FindIt</title><body style="font:16px/1.5 system-ui;margin:24px;color:#1b2534;background:#f6f8fb"><main style="max-width:520px;margin:auto"><h1>Misafir oturumu</h1><p>'+message+'</p>'+GUEST_EXIT+'</main></body></html>');
+}
 function guestCookie(req){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(GUEST_COOKIE+'='))?.slice(GUEST_COOKIE.length+1)||''}
 function guestFromCookie(req,db){const token=guestCookie(req);if(!token)return null;const u=auth.current({headers:{authorization:'Bearer '+token}},db);return u?.role==='guest'?u:null}
 function guestRoomLabel(room){return room?.tr||''}
@@ -54,8 +60,8 @@ async function realAIChatInner(req,res,db,user,bgSave){
   lastAiError=null;
   return json(res,200,{reply:out.reply,listings:out.listings||[],created:out.created||null});
 }
-async function api(req,res,url){const route=url.pathname;try{let db;try{db=load()}catch(le){const err=new Error('Database unavailable');err.cause=le;throw err}const cookie=guestCookie(req),guest=guestFromCookie(req,db);const user=cookie?guest:auth.current(req,db);const bgSave=bgSaver(db);
-if(cookie||user?.role==='guest'){
+async function api(req,res,url){const route=url.pathname;try{let db;try{db=load()}catch(le){const err=new Error('Database unavailable');err.cause=le;throw err}const guest=guestFromCookie(req,db);const user=guest||auth.current(req,db);const bgSave=bgSaver(db);
+if(user?.role==='guest'){
   if(!guest)return json(res,403,{error:'Scan the security desk QR again.'});
   const rooms=route==='/api/guest/rooms'&&req.method==='GET';
   const publish=route==='/api/items'&&req.method==='POST'&&/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')&&req.headers['sec-fetch-site']!=='cross-site';
@@ -169,22 +175,28 @@ return json(res,404,{error:'Endpoint not found'});
 const BASE={'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",'Strict-Transport-Security':'max-age=15552000'};
 const BUILD=((process.env.RENDER_GIT_COMMIT||'').trim().slice(0,8))||Date.now().toString(36);
 const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');
+if(url.pathname==='/guest/exit'){
+ if(req.method!=='POST'||req.headers['sec-fetch-site']==='cross-site')return json(res,405,{error:'Method not allowed'});
+ res.writeHead(303,{...BASE,Location:'/?page=home','Cache-Control':'no-store','Set-Cookie':setGuestCookie('',0)});return res.end();
+}
 if(url.pathname==='/guest.html'&&req.method==='GET'){
  try{const db=load();const k=url.searchParams.get('k');
-  if(k!==null){if(!sameKey(k,db.guestKey))return json(res,403,{error:'This guest link is no longer valid.'});
-   const token=auth.issue(guestUser(db));
-   res.writeHead(303,{...BASE,Location:'/guest.html','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Set-Cookie':GUEST_COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400'});return res.end()}
-  if(!guestFromCookie(req,db))return json(res,403,{error:'Scan the security desk QR.'});
+  if(k!==null){if(!sameKey(k,db.guestKey))return guestRestriction(res,'Bu QR bağlantısı artık geçerli değil.');
+   const token=auth.issue(guestUser(db),GUEST_SECONDS*1000);
+   res.writeHead(303,{...BASE,Location:'/guest.html','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Set-Cookie':setGuestCookie(token,GUEST_SECONDS)});return res.end()}
+  if(!guestFromCookie(req,db)){if(guestCookie(req))res.setHeader('Set-Cookie',setGuestCookie('',0));return guestRestriction(res,'Misafir oturumu yok veya süresi doldu. Yeni bir ilan için güvenlik masasındaki QR kodunu okutun.');}
  }catch(e){return json(res,503,{error:'Unable to open the security desk form.'})}
 }
 if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
 if(req.method!=='GET')return json(res,405,{error:'Method not allowed'});let dp;try{dp=url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)}catch(_){return json(res,400,{error:'Bad request'})}
 const guestAssets=new Set(['/assets/favicon.svg','/css/style.css','/css/palettes.css','/js/theme-boot.js','/js/guest-post.js']);
 if(guestCookie(req)&&url.pathname!=='/guest.html'&&!guestAssets.has(dp)){
- res.writeHead(403,{...BASE,'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});return res.end('Bu oturum yalnızca bulunan eşya bildirmek için kullanılabilir. /guest.html');
+ try{if(guestFromCookie(req,load()))return guestRestriction(res,'Misafir oturumunda yalnızca bulunan eşya bildirilebilir. Normal siteye dönmek için misafir oturumunu kapatın.');}
+ catch(e){return guestRestriction(res,'Misafir oturumu doğrulanamadı. Normal siteye dönmek için misafir oturumunu kapatın.');}
+ res.setHeader('Set-Cookie',setGuestCookie('',0));
 }
 if(dp==='/guest-post.html')return json(res,403,{error:'Scan the security desk QR.'});
 if(url.pathname==='/guest.html')dp='/guest-post.html';
-const file=path.resolve(root,'.'+dp);if(!file.startsWith(root+path.sep))return json(res,403,{error:'Forbidden'});fs.readFile(file,(err,buf)=>{if(err){res.writeHead(404);return res.end('Not found')}const ext=path.extname(file);if(ext==='.html'){const html=buf.toString('utf8').replace(/(src|href)="(\/[^"?]+\.(?:js|css|svg|png|jpg|jpeg|webp))"/g,'$1="$2?v='+BUILD+'"');res.writeHead(200,Object.assign({},BASE,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}));return res.end(html)}const asset=(ext==='.js'||ext==='.css');res.writeHead(200,Object.assign({},BASE,{'Content-Type':types[ext]||'application/octet-stream','Cache-Control':asset?'no-store':'public, max-age=3600'}));res.end(buf)})});
+const file=path.resolve(root,'.'+dp);if(!file.startsWith(root+path.sep))return json(res,403,{error:'Forbidden'});fs.readFile(file,(err,buf)=>{if(err){res.writeHead(404);return res.end('Not found')}const ext=path.extname(file);if(ext==='.html'){const source=buf.toString('utf8');const content=url.pathname==='/guest.html'?source.replace('</h1>','</h1><div style="margin-bottom:16px">'+GUEST_EXIT+'</div>'):source;const html=content.replace(/(src|href)="(\/[^"?]+\.(?:js|css|svg|png|jpg|jpeg|webp))"/g,'$1="$2?v='+BUILD+'"');res.writeHead(200,Object.assign({},BASE,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}));return res.end(html)}const asset=(ext==='.js'||ext==='.css');res.writeHead(200,Object.assign({},BASE,{'Content-Type':types[ext]||'application/octet-stream','Cache-Control':asset?'no-store':'public, max-age=3600'}));res.end(buf)})});
 if(process.env.ADMIN_EMAIL&&process.env.ADMIN_PASSWORD){try{const e=process.env.ADMIN_EMAIL.trim().toLowerCase(),db=load();let u=db.users.find(x=>x.email===e);if(u){u.role='admin';u.password=auth.hash(process.env.ADMIN_PASSWORD)}else db.users.push({id:crypto.randomUUID(),name:'Administrator',email:e,password:auth.hash(process.env.ADMIN_PASSWORD),role:'admin'});save(db);console.log('Admin ready: '+e)}catch(err){console.error('Admin bootstrap failed',err.message)}}
 if(require.main===module)server.listen(port,()=>console.log(`FindIt Ultimate running at http://localhost:${port}`));module.exports=server;
