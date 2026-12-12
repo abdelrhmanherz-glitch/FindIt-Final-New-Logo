@@ -274,15 +274,18 @@
       clearTimeout(srTimer);
       if (code === 'aborted') return;
       if (code === 'no-speech') return;   // onend decides whether to carry on
-      if (code === 'not-allowed' || code === 'service-not-allowed') { rec = null; setState('idle'); dropStream(); say(t('blocked')); return; }
-      if (code === 'audio-capture') { rec = null; setState('idle'); dropStream(); say(t('noDevice')); return; }
+      // The microphone is already open (getUserMedia handed us a live stream), so any
+      // remaining error is the recogniser's own service or device problem: record with
+      // the stream we hold instead of stopping. A blocked or missing microphone was
+      // already caught before this point.
+      if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') { toRecorder(); return; }
       if (code === 'network' || code === 'language-not-supported') {
         // The browser cannot reach its speech service. Record instead and let the server
         // write the words, with the microphone we already hold.
         toRecorder();
         return;
       }
-      rec = null; setState('idle'); dropStream(); say(t('failed'));
+      toRecorder();
     };
     rec.onend = function () {
       clearTimeout(srTimer);
