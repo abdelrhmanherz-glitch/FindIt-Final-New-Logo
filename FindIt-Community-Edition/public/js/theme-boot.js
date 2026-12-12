@@ -6,7 +6,8 @@
   var KEY = 'fi-theme';
 
   function stored() {
-    try { return localStorage.getItem(KEY) || 'dark'; } catch (e) { return 'dark'; }
+    var system = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    try { return localStorage.getItem(KEY) || system; } catch (e) { return system; }
   }
 
   function apply(value) {
