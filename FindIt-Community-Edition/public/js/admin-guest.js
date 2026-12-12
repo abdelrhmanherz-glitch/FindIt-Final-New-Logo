@@ -84,12 +84,18 @@
   document.addEventListener('click', function (e) {
     var del = e.target.closest && e.target.closest('[data-del]');
     if (del) {
-      if (!confirm('Delete this guest post?')) return;
+      const dialog=document.createElement('dialog');
+      dialog.style.cssText='background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:20px';
+      dialog.innerHTML='<form method="dialog"><p>Delete this guest post?</p><button value="cancel" class="secondary" autofocus>Cancel</button><button value="delete" class="danger">Delete guest post</button></form>';
+      dialog.addEventListener('close',function(){
+        const ok=dialog.returnValue==='delete';dialog.remove();if(!ok)return;
       api('/admin/items/' + encodeURIComponent(del.getAttribute('data-del')) + '/delete', { method: 'POST' }).then(function (res) {
         if (!res.ok) { msg(res.d && res.d.error ? res.d.error : 'Could not delete it', true); return; }
         msg('Deleted.');
         load();
       });
+      },{once:true});
+      document.body.append(dialog);dialog.showModal();
       return;
     }
     if (e.target.closest && e.target.closest('#guestRegen')) {
