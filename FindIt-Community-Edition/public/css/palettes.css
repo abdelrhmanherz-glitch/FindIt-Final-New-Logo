@@ -10,3 +10,8 @@ html.pal-p2d .btn{color:#08120f}
 html.pal-p1l .btn.secondary,html.pal-p2l .btn.secondary,html.pal-p3l .btn.secondary{background:#00000008;border-color:#00000018;color:var(--text)}
 html.pal-p1l .hero,html.pal-p2l .hero,html.pal-p3l .hero{border-color:#d7e0ea}
 html.pal-p1l .nav.active,html.pal-p2l .nav.active,html.pal-p3l .nav.active{background:linear-gradient(100deg,#2f6fb514,transparent)}
+/* the hero keeps its photo scrim, so its text stays light in the light palettes */
+html.pal-p1l .hero,html.pal-p2l .hero,html.pal-p3l .hero{color:#f4f7fc}
+html.pal-p1l .hero h1,html.pal-p2l .hero h1,html.pal-p3l .hero h1{color:#ffffff}
+html.pal-p1l .hero p,html.pal-p2l .hero p,html.pal-p3l .hero p{color:#dbe4f0}
+html.pal-p1l .hero .btn.secondary,html.pal-p2l .hero .btn.secondary,html.pal-p3l .hero .btn.secondary{background:#ffffff1f;border-color:#ffffff40;color:#fff}
