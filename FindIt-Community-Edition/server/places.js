@@ -8,7 +8,8 @@ const PLACES = [
   // North campus (Kuzey Yerleşkesi)
   { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.570649, lng: 34.982007 },
   { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.573364, lng: 34.984484 },
-  { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
+  { id: 'spor', en: '15 Temmuz Sports Complex', tr: '15 Temmuz Spor Kompleksi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
+  { id: 'stadyum', en: 'Stadium (running track)', tr: 'Stadyum', area: 'north', lat: 40.568695, lng: 34.980270 },
   // Library, dining hall and the social centre are the same block: the Sosyal Yaşam
   // ve Kültür Merkezi building. Small offsets keep three labels readable at zoom 18.
   { id: 'kutuphane', en: 'Library (Kütüphane)', tr: 'Kütüphane', area: 'north', lat: 40.571800, lng: 34.985990 },
@@ -49,7 +50,8 @@ const ALIASES = [
   { id: 'cami', words: ['cami', 'mosque', 'mescit'] },
   { id: 'otopark', words: ['otopark', 'car park', 'parking'] },
   { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
-  { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
+  { id: 'spor', words: ['spor bilimleri', 'spor kompleksi', 'sports complex', '15 temmuz'] },
+  { id: 'stadyum', words: ['stadyum', 'stadium', 'pist', 'track', 'athletics'] },
   { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
   { id: 'fenedebiyat', words: ['fen edebiyat', 'fen-edebiyat', 'arts & sciences'] },
   { id: 'saglik', words: ['sağlık bilimleri', 'saglik bilimleri', 'health sciences'] },
