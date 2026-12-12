@@ -344,7 +344,7 @@
   var shortcutEl = null;
   var wakeOn = true;
   // What he asked for (kept), separate from whether the browser is listening right now.
-  var wakeWanted = true;
+  var wakeWanted = false;
   var wakeNoteKey = '';
   var wakeRec = null;
   var wakeBusy = false;
@@ -1617,6 +1617,8 @@
   function wakeStopListening() { /* the open stream is the listener */ }
 
   function wakeArmSoon(delay) {
+    // The wake word is gone: the microphone opens only while the hold button is down.
+    return;
     clearTimeout(wakeRestartTimer);
     wakeRestartTimer = setTimeout(armWake, delay || 200);
   }
@@ -2218,7 +2220,8 @@
   }
 
   function setWake(on) {
-    wakeWanted = on;
+    on = false;
+    wakeWanted = false;
     try { localStorage.setItem('fi-wake2', on ? '1' : '0'); } catch (e) { /* private mode */ }
     wakeNoteKey = '';
     if (on) { wakeTurnActive = false; armWake(); }
@@ -2242,7 +2245,7 @@
     });
     embedPanel();
     // On by default, and it stays on until he turns it off himself.
-    wakeWanted = localStorage.getItem('fi-wake2') !== '0';
+    wakeWanted = false;
     wakeOn = wakeWanted;
     if (wakeToggle) wakeToggle.checked = wakeWanted;
     // Opening the assistant himself is what allows the wake word to listen.
