@@ -186,7 +186,9 @@
     recorder = null;
     dropStream();
     if (!blob || blob.size < 1200) { setState('idle'); say(t('quiet')); return; }
+    var tries = 0;
     var send = function (payload) {
+      tries++;
       fetch('/api/ai/voice/audio', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ audio: payload.data, mime: payload.mime, lang: siteLang(), heard_only: true })
@@ -195,6 +197,9 @@
         return r.json();
       }).then(function (j) {
         var said = squash(j && j.heard);
+        // The transcription can come back empty when it was too slow the first time.
+        // One more try with the same recording costs him nothing.
+        if (!said && tries < 2) { send(payload); return; }
         if (!said) { setState('idle'); say(t('quiet')); return; }
         commit(said);
         paint();
