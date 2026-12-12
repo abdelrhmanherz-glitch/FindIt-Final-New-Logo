@@ -48,70 +48,101 @@
     return b;
   }
 
-  function send(message, bubble) {
+  function authHeaders() {
+    var h = { 'Content-Type': 'application/json' };
+    var tk = sessionStorage.getItem('fi-token') || '';
+    if (tk) h.Authorization = 'Bearer ' + tk;
+    return h;
+  }
+
+  // One question to the assistant. The answer is held back until we know the sentence
+  // was not a site command (open a page, search), so a command never also gets a chat
+  // answer; a plain question starts streaming at once.
+  function ask(message, bubble, gate, signal) {
     var body = {
       message: message + (NUDGE[siteLang()] || ''),
       history: hist,
       lang: siteLang()
     };
-    var written = '';
+    var written = '', done = false, finished = false;
     function paint() { bubble.textContent = written || '\u2026'; scroll(); }
-
     function finish(reply, data) {
+      if (finished) return;
+      finished = true;
       bubble.textContent = reply;
       if (data && window.fiAgentRender) { try { window.fiAgentRender(bubble, data); } catch (e) { /* nothing to add */ } }
       speakReply(reply);
       hist.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
       scroll();
     }
-
-    return fetch('/api/ai/chat/stream', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    }).then(function (r) {
-      if (!r.ok || !r.body || !r.body.getReader) throw new Error('no stream');
-      var reader = r.body.getReader();
-      var dec = new TextDecoder();
-      var buf = '';
-      var done = false;
-      function handle(ev) {
-        if (ev.reset) { written = ''; paint(); return; }
-        if (ev.delta) { written += ev.delta; paint(); return; }
-        if (ev.done) { done = true; finish(ev.reply || written || 'Error', ev); }
-      }
-      function pump() {
-        return reader.read().then(function (res) {
-          if (res.done) return;
-          buf += dec.decode(res.value, { stream: true });
-          var cut;
-          while ((cut = buf.indexOf('\n\n')) >= 0) {
-            var block = buf.slice(0, cut);
-            buf = buf.slice(cut + 2);
-            var line = block.split('\n').filter(function (l) { return l.indexOf('data:') === 0; })[0];
-            if (!line) continue;
-            var ev = null;
-            try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
-            handle(ev);
-          }
-          return pump();
+    function handle(ev) {
+      if (!gate.open) { gate.queue.push(ev); return; }
+      if (ev.reset) { written = ''; paint(); return; }
+      if (ev.delta) { written += ev.delta; paint(); return; }
+      if (ev.done) { done = true; finish(ev.reply || written || 'Error', ev); }
+    }
+    gate.release = function () {
+      gate.open = true;
+      var q = gate.queue.splice(0);
+      q.forEach(handle);
+      if (gate.streamEnded && !done) finish(written || 'Error');
+    };
+    return fetch('/api/ai/chat/stream', { method: 'POST', signal: signal, headers: authHeaders(), body: JSON.stringify(body) })
+      .then(function (r) {
+        if (!r.ok || !r.body || !r.body.getReader) throw new Error('no stream');
+        var reader = r.body.getReader(), dec = new TextDecoder(), buf = '';
+        function pump() {
+          return reader.read().then(function (res) {
+            if (res.done) return;
+            buf += dec.decode(res.value, { stream: true });
+            var cut;
+            while ((cut = buf.indexOf('\n\n')) >= 0) {
+              var block = buf.slice(0, cut);
+              buf = buf.slice(cut + 2);
+              var line = block.split('\n').filter(function (l) { return l.indexOf('data:') === 0; })[0];
+              if (!line) continue;
+              var ev = null;
+              try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+              handle(ev);
+            }
+            return pump();
+          });
+        }
+        return pump().then(function () {
+          gate.streamEnded = true;
+          if (gate.open && !done) finish(written || 'Error');
         });
-      }
-      return pump().then(function () {
-        if (!done) finish(written || 'Error');
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        return fetch('/api/ai/chat', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ message: message, history: hist, lang: siteLang() }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { gate.open = true; finish(d.reply || d.error || 'Connection error', d); })
+          .catch(function () { gate.open = true; finish('Connection error'); });
       });
-    }).catch(function () {
-      return fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: message, history: hist, lang: siteLang() })
-      }).then(function (r) { return r.json(); }).then(function (d) {
-        finish(d.reply || d.error || 'Connection error', d);
-      }).catch(function () {
-        finish('Connection error');
-      });
-    });
   }
+
+  function submit(message) {
+    message = String(message || '').trim();
+    if (!message) return;
+    addBubble(message, 'user');
+    // A site command (open a page, search, filter) runs through the voice pipeline.
+    if (window.fiLocalCommand && window.fiLocalCommand(message)) return;
+    var bubble = addBubble('\u2026', '');
+    if (!bubble) return;
+    var gate = { open: false, queue: [], release: null, streamEnded: false };
+    var ac = typeof AbortController === 'function' ? new AbortController() : null;
+    ask(message, bubble, gate, ac && ac.signal);
+    if (!window.fiServerCommand) { if (gate.release) gate.release(); return; }
+    window.fiServerCommand(message, ac && ac.signal).then(function (handled) {
+      if (handled) {
+        if (ac) ac.abort();
+        if (bubble.parentNode) bubble.parentNode.removeChild(bubble);
+        return;
+      }
+      if (gate.release) gate.release();
+    }, function () { if (gate.release) gate.release(); });
+  }
+  window.fiChatSubmit = submit;
 
   document.addEventListener('submit', function (e) {
     var f = chatForm(e.target);
@@ -122,8 +153,6 @@
     var message = (input.value || '').trim();
     if (!message) return;
     input.value = '';
-    addBubble(message, 'user');
-    var bubble = addBubble('\u2026', '');
-    if (bubble) send(message, bubble);
+    submit(message);
   }, true);
 })();
