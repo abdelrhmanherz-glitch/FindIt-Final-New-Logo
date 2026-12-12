@@ -14,7 +14,7 @@ h1{font-size:46px;margin:10px 0}
 h1 span,.eyebrow{color:var(--aqua)}
 header p,.panel p{color:var(--muted)}
 .eyebrow{font-size:11px;letter-spacing:3px;font-weight:800}
-button{border:0;background:var(--aqua);color:#fff;border-radius:10px;padding:12px 16px;cursor:pointer;font-weight:700}
+button{border:0;background:#22578f;color:#fff;border-radius:10px;padding:12px 16px;cursor:pointer;font-weight:700}
 button:hover{filter:brightness(1.15)}
 button.danger{background:#b63c63}
 button.secondary{background:var(--panel2);color:var(--text)}
