@@ -126,13 +126,16 @@
     if (!message) return;
     addBubble(message, 'user');
     // A site command (open a page, search, filter) runs through the voice pipeline.
-    if (window.fiLocalCommand && window.fiLocalCommand(message)) return;
+    // Site commands are short. A long sentence is a question or a description, so it
+    // is never mistaken for a command like "show found items".
+    var shortCmd = message.split(/\s+/).length <= 6;
+    if (shortCmd && window.fiLocalCommand && window.fiLocalCommand(message)) return;
     var bubble = addBubble('\u2026', '');
     if (!bubble) return;
     var gate = { open: false, queue: [], release: null, streamEnded: false };
     var ac = typeof AbortController === 'function' ? new AbortController() : null;
     ask(message, bubble, gate, ac && ac.signal);
-    if (!window.fiServerCommand) { if (gate.release) gate.release(); return; }
+    if (!shortCmd || !window.fiServerCommand) { if (gate.release) gate.release(); return; }
     window.fiServerCommand(message, ac && ac.signal).then(function (handled) {
       if (handled) {
         if (ac) ac.abort();
