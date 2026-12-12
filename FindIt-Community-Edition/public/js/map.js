@@ -147,6 +147,21 @@
     return { place: place, extra: extra };
   }
 
+  // The words a report is listed under. A report with no title still gets a
+  // readable line instead of an empty row.
+  function titleOf(x) {
+    var t = String((x && x.title) || '').trim();
+    if (t) return t;
+    var c = String((x && x.category) || '').trim();
+    return c || (t()[(x && x.type === 'lost') ? 'lostFilter' : 'foundFilter'] || 'Item');
+  }
+
+  // Open a report's own detail view, the window a click on its card opens.
+  function openAd(x) {
+    if (window.__fiOpenItem && x) { window.__fiOpenItem(x); return true; }
+    return false;
+  }
+
   function popupHtml(spot) {
     var L = t();
     var head = placeName(spot.building) || (spot.geo ? L.photoSpot : '');
@@ -154,12 +169,14 @@
     var rest = spot.items.length - shown.length;
     var rows = shown.map(function (x) {
       var line = placeLine(x);
-      var photo = typeof x.image === 'string' && x.image.indexOf('data:image/') === 0
-        ? '<img class="map-popup-photo" src="' + esc(x.image) + '" alt="">'
-        : '<span class="map-popup-noimg">\u2727</span>';
+      // A report's photo can be an uploaded data URL or a bundled file under
+      // /assets/photos. Both are real images; only a report with no photo at all
+      // falls back to the category artwork, never to an empty grey box.
+      var photoSrc = imageOf(x) || ('/assets/' + String(x.category || 'other').toLowerCase() + '.svg');
+      var photo = '<img class="map-popup-photo" src="' + esc(photoSrc) + '" alt="">';
       var bits = [line.place, line.extra, x.date || ''].filter(Boolean).join(' \u00b7 ');
       return '<div class="map-popup-row">' + photo +
-        '<div class="map-popup-text"><strong>' + esc(x.title) + '</strong><small>' + esc(bits) + '</small></div></div>';
+        '<div class="map-popup-text"><strong>' + esc(titleOf(x)) + '</strong><small>' + esc(bits) + '</small></div></div>';
     }).join('');
     return '<div class="map-popup">' +
       (head ? '<div class="map-popup-head">' + esc(head) + (spot.items.length > 1 ? '<span>' + esc(L.reports(spot.items.length)) + '</span>' : '') + '</div>' : '') +
@@ -263,7 +280,7 @@
       '<div class="map-panel-body">' + (rows.length ? rows.map(function (x) {
         var thumb = imageOf(x) ? '<img class="map-row-thumb" src="' + esc(imageOf(x)) + '" alt="">' : '<span class="map-dot ' + esc(x.type) + '"></span>';
         return '<button type="button" class="map-row" data-map-item="' + esc(x.id) + '">' + thumb +
-          '<span class="map-row-text"><strong>' + esc(x.title) + '</strong>' +
+          '<span class="map-row-text"><strong>' + esc(titleOf(x)) + '</strong>' +
           '<small>' + esc(x.type === 'lost' ? L.lost : L.found) + (x.date ? ' \u00b7 ' + esc(x.date) : '') + '</small></span>' +
           '<span class="map-row-go">' + esc(L.open) + ' \u2192</span></button>';
       }).join('') : '<div class="empty">\u2727<p>' + esc(L.panelEmpty) + '</p></div>') + '</div>';
@@ -302,7 +319,9 @@
           var m = window.L.marker(ll, { icon: pinIcon(one, zoom, size), title: x.title }).addTo(state.markers);
           state.byId[x.id] = m;
           m.bindPopup(popupHtml(one), popupOpts);
-          m.on('click', function () { m.openPopup(); });
+          // A pin is one report: tapping it opens that ad's own detail view, the
+          // same window a click on its card opens.
+          m.on('click', function () { openAd(x) || m.openPopup(); });
         });
         // Reports without a photo, and any past the twelfth, ride on one quiet dot
         // at the building so the map stays readable.
