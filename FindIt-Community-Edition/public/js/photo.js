@@ -14,6 +14,68 @@ window.fetch=function(url,opts){
  }).catch(function(){})}
  return p;
 };
+// --- the photo's own GPS position -------------------------------------------------
+// A phone writes where it was standing into the photo's EXIF header. We read that
+// from the original file, before the picture is resized for upload (resizing throws
+// the header away), and put the coordinates on the report. No GPS in the photo, no
+// guess: the place picker stays as the way to say where the item is.
+function exifGps(buf){
+ try{
+  var dv=new DataView(buf);
+  if(dv.byteLength<12||dv.getUint16(0)!==0xFFD8)return null;   // not a JPEG
+  var off=2;
+  while(off+4<dv.byteLength){
+   if(dv.getUint8(off)!==0xFF){break}
+   var marker=dv.getUint8(off+1);
+   if(marker===0xD8||marker===0x01||(marker>=0xD0&&marker<=0xD7)){off+=2;continue}
+   var len=dv.getUint16(off+2);
+   if(marker!==0xE1){off+=2+len;continue}
+   var exifStart=off+4;
+   if(dv.getUint32(exifStart)!==0x45786966)return null;         // 'Exif'
+   var tiff=exifStart+6;
+   var little=dv.getUint16(tiff)===0x4949;
+   var g16=function(o){return dv.getUint16(o,little)};
+   var g32=function(o){return dv.getUint32(o,little)};
+   if(g16(tiff+2)!==0x2A)return null;
+   var ifd0=tiff+g32(tiff+4),n=g16(ifd0),gps=0;
+   for(var i=0;i<n;i++){var e=ifd0+2+i*12;if(g16(e)===0x8825){gps=tiff+g32(e+8)}}
+   if(!gps)return null;
+   var cnt=g16(gps),out={};
+   for(var j=0;j<cnt;j++){
+    var e2=gps+2+j*12,tag=g16(e2),num=g32(e2+4),vo=g32(e2+8);
+    if(tag===1||tag===3){var ch=String.fromCharCode(dv.getUint8(e2+8));if(tag===1)out.ref=ch;else out.lngRef=ch;continue}
+    if(tag===2||tag===4){
+     var base=num*8>4?tiff+vo:e2+8;
+     var rat=function(o){var d=g32(o+4);return d?g32(o)/d:0};
+     var dec=rat(base)+rat(base+8)/60+rat(base+16)/3600;
+     if(tag===2)out.lat=dec;else out.lng=dec;
+    }
+   }
+   if(out.lat==null||out.lng==null)return null;
+   if(out.ref==='S')out.lat=-out.lat;
+   if(out.lngRef==='W')out.lng=-out.lng;
+   if(!isFinite(out.lat)||!isFinite(out.lng))return null;
+   if(Math.abs(out.lat)>90||Math.abs(out.lng)>180)return null;
+   return {lat:out.lat,lng:out.lng};
+  }
+ }catch(e){}
+ return null;
+}
+var placesCache=null;
+function loadPlaces(cb){
+ if(placesCache){cb(placesCache);return}
+ fetch('/api/places').then(function(r){return r.json()}).then(function(d){placesCache=(d&&d.places)||[];cb(placesCache)}).catch(function(){cb([])});
+}
+function metres(aLat,aLng,bLat,bLng){
+ var dLat=(aLat-bLat)*111320,dLng=(aLng-bLng)*111320*Math.cos(aLat*Math.PI/180);
+ return Math.sqrt(dLat*dLat+dLng*dLng);
+}
+function nearestPlace(lat,lng,places){
+ var best=null,bestD=Infinity;
+ places.forEach(function(p){var d=metres(lat,lng,p.lat,p.lng);if(d<bestD){bestD=d;best=p}});
+ return best&&bestD<=600?best:null;
+}
+
 function compress(file,cb){
  var img=new Image(),fr=new FileReader();
  fr.onload=function(){img.onload=function(){
@@ -32,8 +94,8 @@ function addInput(){
  var tip=form.querySelector('.form-tip');
  var lang=function(){return (localStorage.getItem('fi-lang')||'en')==='tr'?'tr':'en'};
  var TXT={
-  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.'},
-  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.'}
+  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.',geo:'Location taken from the photo',geoAt:'Location taken from the photo: '},
+  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.',geo:'Konum fotoğraftan alındı',geoAt:'Konum fotoğraftan alındı: '}
  };
  var box=document.createElement('div');
  box.id='photoBox';box.className='form-group';box.style.margin='12px 0';
@@ -48,12 +110,46 @@ function addInput(){
   '</div>'+
   '<input type="file" id="photoInput" accept="image/*" hidden>'+
   '<input type="file" id="photoCam" accept="image/*" capture="environment" hidden>'+
-  '<img id="photoPreview" alt="" style="display:none;max-width:200px;max-height:150px;border-radius:10px;margin-top:8px">';
+  '<img id="photoPreview" alt="" style="display:none;max-width:200px;max-height:150px;border-radius:10px;margin-top:8px">'+
+  '<p id="photoGeo" class="photo-geo" style="display:none"></p>';
  form.insertBefore(box,tip||form.lastElementChild);
  var input=box.querySelector('#photoInput'),cam=box.querySelector('#photoCam'),pv=box.querySelector('#photoPreview'),clearBtn=box.querySelector('#photoClear');
+ // The position the photo carries rides along with the form as two hidden fields.
+ ['lat','lng'].forEach(function(n){if(!form.querySelector('[name='+n+']')){var i=document.createElement('input');i.type='hidden';i.name=n;i.value='';form.appendChild(i)}});
  function use(e){
   var f=e.target.files&&e.target.files[0];
   if(!f){return}
+  var geoNote=box.querySelector('#photoGeo');
+  var form=document.getElementById('reportForm');
+  function setGeo(lat,lng,place){
+   if(!form)return;
+   var la=form.querySelector('[name=lat]'),ln=form.querySelector('[name=lng]');
+   if(la)la.value=lat;if(ln)ln.value=lng;
+   if(place){
+    var sel=form.querySelector('[name=building]');
+    if(sel){sel.value=place.id;sel.dispatchEvent(new Event('change',{bubbles:true}))}
+   }
+   if(geoNote){
+    var nm=place?((localStorage.getItem('fi-lang')||'en')==='tr'?place.tr:place.en):'';
+    geoNote.textContent=nm?TXT[lang()].geoAt+nm:TXT[lang()].geo;
+    geoNote.style.display='block';
+   }
+  }
+  function clearGeo(){
+   if(form){var la=form.querySelector('[name=lat]'),ln=form.querySelector('[name=lng]');if(la)la.value='';if(ln)ln.value=''}
+   if(geoNote){geoNote.style.display='none';geoNote.textContent=''}
+  }
+  // Read the untouched file first: the camera writes the GPS into the original,
+  // and compressing to a data URL would strip it.
+  try{
+   var rd=new FileReader();
+   rd.onload=function(){
+    var gps=exifGps(rd.result);
+    if(!gps){clearGeo();return}
+    loadPlaces(function(places){setGeo(Math.round(gps.lat*1e6)/1e6,Math.round(gps.lng*1e6)/1e6,nearestPlace(gps.lat,gps.lng,places))});
+   };
+   rd.readAsArrayBuffer(f);
+  }catch(err){}
   compress(f,function(d){
    if(!d){photo=null;pv.style.display='none';clearBtn.style.display='none';e.target.value='';alert(TXT[lang()].tooBig);return}
    photo=d;pv.src=d;pv.style.display='block';clearBtn.style.display='inline-flex'});
@@ -63,7 +159,12 @@ function addInput(){
  cam.addEventListener('change',use);
  box.querySelector('#photoPick').addEventListener('click',function(){input.click()});
  box.querySelector('#photoShoot').addEventListener('click',function(){cam.click()});
- clearBtn.addEventListener('click',function(){photo=null;pv.style.display='none';pv.src='';clearBtn.style.display='none'});
+ clearBtn.addEventListener('click',function(){
+  photo=null;pv.style.display='none';pv.src='';clearBtn.style.display='none';
+  var fm=document.getElementById('reportForm'),nt=box.querySelector('#photoGeo');
+  if(fm){['lat','lng'].forEach(function(n){var i=fm.querySelector('[name='+n+']');if(i)i.value=''})}
+  if(nt){nt.style.display='none';nt.textContent=''}
+ });
 }
 function decorate(){
  document.querySelectorAll('article.item-card').forEach(function(a){
