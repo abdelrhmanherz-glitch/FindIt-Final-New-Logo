@@ -15,7 +15,9 @@
       empty: 'No report with a place yet. Add one and it appears here.',
       count: function (n) { return n + (n === 1 ? ' report on the map' : ' reports on the map'); },
       floor: 'Floor', room: 'Room', open: 'Open', photoSpot: 'Taken at this spot', placeOnly: 'No reports here yet.',
-      reports: function (n) { return n + ' reports here'; }, more: function (n) { return '+' + n + ' more in the list below'; }
+      reports: function (n) { return n + ' reports here'; }, more: function (n) { return '+' + n + ' more'; },
+      panelHint: 'Tap a building on the map to see what was found or lost there.',
+      panelEmpty: 'Nothing reported at this place yet.', close: 'Close', items: function (n) { return n + (n === 1 ? ' report' : ' reports'); }
     },
     tr: {
       eyebrow: 'KAMPÜS HARİTASI', title: 'Eşyaların kaybolduğu ve bulunduğu yerler',
@@ -24,7 +26,9 @@
       empty: 'Henüz yeri olan ilan yok. Bir tane ekle, burada görünsün.',
       count: function (n) { return 'Haritada ' + n + ' ilan'; },
       floor: 'Kat', room: 'Oda', open: 'Aç', photoSpot: 'Fotoğrafın çekildiği yer', placeOnly: 'Burada henüz ilan yok.',
-      reports: function (n) { return 'Burada ' + n + ' ilan'; }, more: function (n) { return 'Listede ' + n + ' tane daha'; }
+      reports: function (n) { return 'Burada ' + n + ' ilan'; }, more: function (n) { return '+' + n + ' tane daha'; },
+      panelHint: 'Bir binaya dokun, orada ne bulunduğunu ya da kaybolduğunu gör.',
+      panelEmpty: 'Bu yerde henüz ilan yok.', close: 'Kapat', items: function (n) { return n + ' ilan'; }
     }
   };
   function lang() { return (localStorage.getItem('fi-lang') || 'en') === 'tr' ? 'tr' : 'en'; }
@@ -61,9 +65,7 @@
         '<select id="mapPlace" class="map-select">' + places + '</select>' +
         '<select id="mapCat" class="map-select">' + catHtml + '</select>' +
       '</div>' +
-      '<div class="map-wrap"><div id="campusMap"></div></div>' +
-      '<p class="map-count" id="mapCount"></p>' +
-      '<div class="map-list" id="mapList"></div>';
+      '<div class="map-wrap"><div id="campusMap"></div><div class="map-panel" id="mapPanel"></div></div>';
   }
 
   function filtered() {
@@ -91,16 +93,36 @@
     return out;
   }
 
-  function pinIcon(spot) {
+  function imageOf(x) {
+    var v = x && x.image;
+    if (typeof v !== 'string' || !v) return '';
+    return (v.indexOf('data:image/') === 0 || v.indexOf('/assets/') === 0) ? v : '';
+  }
+
+  // Zoomed out the pin is a dot with a count. Close in, it is the item's own photo,
+  // the way a phone map shows a place's picture, so a pin can be recognised without
+  // opening it. The pin grows as the map comes closer.
+  function pinIcon(spot, zoom) {
     var n = spot.items.length;
     var anyLost = spot.items.some(function (x) { return x.type === 'lost'; });
     var anyFound = spot.items.some(function (x) { return x.type === 'found'; });
     var colour = anyLost && anyFound ? '#a78bfa' : anyFound ? '#34d399' : '#f87171';
-    var size = n > 1 ? 28 : 20;
+    var photo = imageOf(spot.items[0]);
+    var size = zoom >= 18 ? 54 : zoom >= 17 ? 42 : 0;
+    if (size && photo) {
+      return window.L.divIcon({
+        className: 'map-pin map-pin-photo-wrap',
+        html: '<span class="map-pin-photo" style="width:' + size + 'px;height:' + size + 'px;border-color:' + colour + '">' +
+              '<img src="' + esc(photo) + '" alt=""></span>' +
+              (n > 1 ? '<span class="map-pin-badge" style="background:' + colour + '">' + n + '</span>' : ''),
+        iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2 - 4]
+      });
+    }
+    var d = n > 1 ? 28 : 20;
     return window.L.divIcon({
       className: 'map-pin',
-      html: '<span class="map-pin-dot" style="width:' + size + 'px;height:' + size + 'px;background:' + colour + '">' + (n > 1 ? n : '') + '</span>',
-      iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2 - 2]
+      html: '<span class="map-pin-dot" style="width:' + d + 'px;height:' + d + 'px;background:' + colour + '">' + (n > 1 ? n : '') + '</span>',
+      iconSize: [d, d], iconAnchor: [d / 2, d / 2], popupAnchor: [0, -d / 2 - 2]
     });
   }
 
@@ -189,58 +211,84 @@
         html: '<span class="map-place-dot"></span><span class="map-place-name" style="top:' + (dy - 3) + 'px">' + esc(short) + '</span>',
         iconSize: [10, 10], iconAnchor: [5, 5]
       });
-      window.L.marker([p.lat, p.lng], { icon: icon, title: name, keyboard: false, zIndexOffset: -500 })
-        .addTo(state.placeLayer)
-        .bindPopup('<div class="map-popup"><div class="map-popup-head">' + esc(name) + '</div><p class="map-popup-more">' + esc(t().placeOnly) + '</p></div>', { maxWidth: 240 });
+      var placeMarker = window.L.marker([p.lat, p.lng], { icon: icon, title: name, keyboard: false, zIndexOffset: -500 })
+        .addTo(state.placeLayer);
+      placeMarker.on('click', function () {
+        selectPlace(p.id);
+        var rows = state.items.filter(function (x) { return x.building === p.id && x.lat && x.lng; });
+        if (rows.length && state.map) {
+          var b = window.L.latLngBounds(rows.map(function (x) { return [x.lat, x.lng]; }));
+          state.map.fitBounds(b, { padding: [60, 60], maxZoom: 18 });
+        } else if (state.map) {
+          state.map.setView([p.lat, p.lng], Math.max(state.map.getZoom(), 17));
+        }
+      });
     });
+  }
+
+  // The map is the page. Tapping a building opens this panel with that place's
+  // reports, instead of a list of every report sitting under the map.
+  function renderPanel() {
+    var box = document.getElementById('mapPanel');
+    if (!box) return;
+    var L = t();
+    if (!state.selected) {
+      box.className = 'map-panel map-panel-hint';
+      box.innerHTML = '<p>' + esc(L.panelHint) + '</p>';
+      return;
+    }
+    var p = state.places.filter(function (x) { return x.id === state.selected; })[0];
+    var name = p ? (lang() === 'tr' ? p.tr : p.en) : state.selected;
+    var rows = state.items.filter(function (x) { return x.building === state.selected && x.lat && x.lng; });
+    if (state.type !== 'all') rows = rows.filter(function (x) { return x.type === state.type; });
+    if (state.category) rows = rows.filter(function (x) { return x.category === state.category; });
+    box.className = 'map-panel';
+    box.innerHTML = '<div class="map-panel-head"><strong>' + esc(name) + '</strong>' +
+      '<span>' + esc(L.items(rows.length)) + '</span>' +
+      '<button type="button" class="map-panel-close" data-panel-close aria-label="' + esc(L.close) + '">\u00d7</button></div>' +
+      '<div class="map-panel-body">' + (rows.length ? rows.map(function (x) {
+        var thumb = imageOf(x) ? '<img class="map-row-thumb" src="' + esc(imageOf(x)) + '" alt="">' : '<span class="map-dot ' + esc(x.type) + '"></span>';
+        return '<button type="button" class="map-row" data-map-item="' + esc(x.id) + '">' + thumb +
+          '<span class="map-row-text"><strong>' + esc(x.title) + '</strong>' +
+          '<small>' + esc(x.type === 'lost' ? L.lost : L.found) + (x.date ? ' \u00b7 ' + esc(x.date) : '') + '</small></span>' +
+          '<span class="map-row-go">' + esc(L.open) + ' \u2192</span></button>';
+      }).join('') : '<div class="empty">\u2727<p>' + esc(L.panelEmpty) + '</p></div>') + '</div>';
+  }
+
+  function selectPlace(id) {
+    state.selected = id;
+    renderPanel();
   }
 
   function draw() {
     var L = t();
-    var rows = filtered();
-    var count = document.getElementById('mapCount');
-    if (count) count.textContent = L.count(rows.length);
-    var list = document.getElementById('mapList');
-    if (list) {
-      list.innerHTML = rows.length ? rows.map(function (x) {
-        var line = placeLine(x);
-        var extra = [line.extra, x.date || ''].filter(Boolean).join(' \u00b7 ');
-        var thumb = typeof x.image === 'string' && x.image.indexOf('data:image/') === 0
-          ? '<img class="map-row-thumb" src="' + esc(x.image) + '" alt="">'
-          : '<span class="map-dot ' + esc(x.type) + '"></span>';
-        return '<button type="button" class="map-row" data-map-item="' + esc(x.id) + '">' +
-          thumb +
-          '<span class="map-row-text"><strong>' + esc(x.title) + '</strong>' +
-          '<small>' + esc(line.place) + (extra ? ' \u00b7 ' + esc(extra) : '') + '</small></span>' +
-          '<span class="map-row-go">' + esc(L.open) + ' \u2192</span></button>';
-      }).join('') : '<div class="empty">\u2727<p>' + esc(L.empty) + '</p></div>';
-    }
-    if (!state.map || !window.L) return;
+    if (!state.map || !window.L) { renderPanel(); return; }
     if (state.markers) state.markers.clearLayers();
     state.byId = {};
     state.markers = window.L.layerGroup().addTo(state.map);
     spots().forEach(function (spot) {
-      var m = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(spot), title: placeName(spot.building) || spot.items[0].title }).addTo(state.markers);
+      var m = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(spot, state.map.getZoom()), title: placeName(spot.building) || spot.items[0].title }).addTo(state.markers);
       spot.items.forEach(function (x) { state.byId[x.id] = m; });
       m.bindPopup(popupHtml(spot), { maxWidth: 280, minWidth: 180, className: 'map-popup-wrap', autoPan: true, keepInView: true, autoPanPaddingTopLeft: [16, 44], autoPanPaddingBottomRight: [16, 16] });
       m.on('click', function () { m.openPopup(); });
     });
+    renderPanel();
   }
 
   function initMap() {
     var box = document.getElementById('campusMap');
     if (!box || !window.L) return;
     if (state.map) { state.map.remove(); state.map = null; }
-    state.map = window.L.map(box, { scrollWheelZoom: false, zoomControl: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90 }).setView([40.5695, 34.9705], 13);
+    state.map = window.L.map(box, { scrollWheelZoom: true, zoomControl: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90, maxZoom: 20 }).setView([40.5695, 34.9705], 13);
     // Satellite first, the way a phone map shows a campus: the buildings are
     // recognisable from above. The street map stays one tap away in the layer
     // control, and the labels ride on top of the imagery.
     var satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19, maxNativeZoom: 19,
+      maxZoom: 20, maxNativeZoom: 18,
       attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics'
     });
     var labels = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19, maxNativeZoom: 19, pane: 'overlayPane'
+      maxZoom: 20, maxNativeZoom: 18, pane: 'overlayPane'
     });
     var streets = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, maxNativeZoom: 19, detectRetina: true, crossOrigin: true,
@@ -252,7 +300,7 @@
     draw();
     drawPlaces();
     initialView();
-    state.map.on('zoomend', function () { toggleLabels(); });
+    state.map.on('zoomend', function () { toggleLabels(); draw(); });
     toggleLabels();
     setTimeout(function () { if (state.map) { state.map.invalidateSize(); initialView(); } }, 250);
   }
@@ -267,18 +315,18 @@
       });
     });
     var place = document.getElementById('mapPlace');
-    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); drawPlaces(); refit(); });
+    if (place) place.addEventListener('change', function () { state.place = place.value; state.selected = place.value || null; draw(); drawPlaces(); refit(); });
     var cat = document.getElementById('mapCat');
     if (cat) cat.addEventListener('change', function () { state.category = cat.value; draw(); });
-    var list = document.getElementById('mapList');
-    if (list) list.addEventListener('click', function (e) {
+    var panel = document.getElementById('mapPanel');
+    if (panel) panel.addEventListener('click', function (e) {
+      if (e.target.closest('[data-panel-close]')) { state.selected = null; renderPanel(); return; }
       var b = e.target.closest('[data-map-item]');
       if (!b) return;
       var marker = state.byId[b.getAttribute('data-map-item')];
       if (marker && state.map) {
-        state.map.setView(marker.getLatLng(), 17);
+        state.map.setView(marker.getLatLng(), Math.max(state.map.getZoom(), 18));
         marker.openPopup();
-        document.querySelector('.map-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
   }
