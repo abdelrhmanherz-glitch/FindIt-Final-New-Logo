@@ -35,9 +35,6 @@
     '@media(prefers-reduced-motion:reduce){.fi-hero-slide{transition:none}}',
     '#nav [data-page="dashboard"],#nav [data-page="my"],#nav [data-page="ai"],#nav [data-page="insights"],#nav a[href="/profile.html"]{display:none!important}',
     '.hero.hero-photo:after{color:#ffffff12}',
-    // The university mark, very faint, in the empty corner of the home page.
-    '.fi-wm{position:fixed;right:-70px;bottom:-60px;width:min(46vw,520px);height:min(46vw,520px);background:url("/assets/logo.svg") center/contain no-repeat;opacity:.06;pointer-events:none;z-index:0}',
-    '@media(max-width:760px){.fi-wm{display:none}}',
     '.brand .brand-icon{transition:transform .3s cubic-bezier(.34,1.56,.64,1)}',
     '.brand:hover .brand-icon,.brand:focus-visible .brand-icon{transform:scale(1.14) rotate(-5deg)}',
     '@media(hover:none){.brand:hover .brand-icon,.brand:focus-visible .brand-icon{transform:none}}',
@@ -287,18 +284,8 @@
     insightDrawn = sig;
   }
 
-  function watermark() {
-    var page = 'home';
-    try { page = localStorage.getItem('fi-page') || 'home'; } catch (e) { page = 'home'; }
-    var home = page === 'home' && !!document.querySelector('#content .hero');
-    var wm = document.querySelector('.fi-wm');
-    if (!home) { if (wm) wm.remove(); return; }
-    if (!wm) { wm = document.createElement('div'); wm.className = 'fi-wm'; wm.setAttribute('aria-hidden', 'true'); document.body.appendChild(wm); }
-  }
-
   function tick() {
     injectStyle();
-    watermark();
     buildMenu();
     labelMenu();
     wireStats();
