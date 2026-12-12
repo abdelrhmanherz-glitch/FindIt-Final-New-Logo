@@ -338,6 +338,14 @@
       });
   }
 
+  // The "Your pages" shortcuts carry ?page=... for a fresh browser, but a cached
+  // copy of the home script would ignore it, so remember the page here as well.
+  Array.prototype.forEach.call(document.querySelectorAll('.profile-quick a[data-fi-page]'), function (a) {
+    a.addEventListener('click', function () {
+      try { localStorage.setItem('fi-page', a.getAttribute('data-fi-page')); } catch (e) {}
+    });
+  });
+
   // own-entries.js calls this after an edit or a delete so the page redraws.
   window.__fiProfileReload = load;
 
