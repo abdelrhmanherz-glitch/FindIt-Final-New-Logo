@@ -102,14 +102,14 @@
   // Zoomed out the pin is a dot with a count. Close in, it is the item's own photo,
   // the way a phone map shows a place's picture, so a pin can be recognised without
   // opening it. The pin grows as the map comes closer.
-  function pinIcon(spot, zoom) {
+  function pinIcon(spot, zoom, forced) {
     var n = spot.items.length;
     var anyLost = spot.items.some(function (x) { return x.type === 'lost'; });
     var anyFound = spot.items.some(function (x) { return x.type === 'found'; });
     var colour = anyLost && anyFound ? '#a78bfa' : anyFound ? '#34d399' : '#f87171';
     var withPhoto = spot.items.filter(function (x) { return imageOf(x); })[0];
     var photo = imageOf(withPhoto);
-    var size = zoom >= 18 ? 54 : zoom >= 17 ? 42 : 0;
+    var size = forced || (zoom >= 18 ? 46 : zoom >= 17 ? 38 : 0);
     if (size && photo) {
       return window.L.divIcon({
         className: 'map-pin map-pin-photo-wrap',
@@ -275,16 +275,19 @@
     if (zoom >= 17) {
       spots().forEach(function (spot) {
         var n = spot.items.length;
+        var size = n > 8 ? 26 : n > 1 ? 34 : 46;
         spot.items.forEach(function (x, i) {
-          var lat = Number(x.lat), lng = Number(x.lng);
+          var ll = [Number(x.lat), Number(x.lng)];
           if (n > 1) {
-            var ang = (i / n) * Math.PI * 2;
-            var ring = 0.00009 + 0.00009 * Math.floor(i / 10);
-            lat += Math.sin(ang) * ring;
-            lng += Math.cos(ang) * ring * 1.32;
+            // Spread the pins in a spiral measured in screen pixels, so they stay
+            // evenly spaced however far the map is zoomed in.
+            var base = state.map.project(ll, zoom);
+            var r = 14 + 15 * Math.sqrt(i);
+            var ang = i * 2.399;
+            ll = state.map.unproject(base.add([Math.cos(ang) * r, Math.sin(ang) * r]), zoom);
           }
           var one = { items: [x], building: x.building || '', geo: x.geo === true };
-          var m = window.L.marker([lat, lng], { icon: pinIcon(one, zoom), title: x.title }).addTo(state.markers);
+          var m = window.L.marker(ll, { icon: pinIcon(one, zoom, size), title: x.title }).addTo(state.markers);
           state.byId[x.id] = m;
           m.bindPopup(popupHtml(one), popupOpts);
           m.on('click', function () { m.openPopup(); });
