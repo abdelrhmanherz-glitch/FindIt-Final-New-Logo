@@ -18,6 +18,7 @@
     if (!res.ok) { fail(res.d && res.d.error ? res.d.error : 'Giriş yapılamadı.'); return; }
     try {
       sessionStorage.setItem('fi-token', res.d.token);
+      sessionStorage.setItem('fi-guest', '1');
       localStorage.setItem('fi-page', 'report');
     } catch (e) {}
     if (msg) msg.textContent = 'Hoş geldiniz. Form açılıyor…';
