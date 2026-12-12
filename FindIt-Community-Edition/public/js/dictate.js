@@ -56,8 +56,8 @@
     s.id = 'dictStyle';
     s.textContent =
       '#chatWindow .chat-header strong,#chatWindow .chat-header small{display:none!important}' +
-      '#chatWindow .panel-mic,#chatWindow form .panel-mic,form .panel-mic,#chatWindow .mode-btn,#chatWindow .wake-hint{display:none!important}' +
-      '#dictBar{order:4;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 10px 8px}' +
+      '#chatWindow .panel-mic,#chatWindow form .panel-mic,form .panel-mic,#chatWindow .mode-btn,#chatWindow .wake,#chatWindow .wake-hint{display:none!important}' +
+      '#dictBar{order:4;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 12px 22px}' +
       '#dictMic{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;max-width:340px;' +
       'padding:13px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#7465f5,#12b7ba);' +
       'color:#fff;font:inherit;font-weight:800;font-size:15px;line-height:1.2;cursor:pointer;' +
@@ -65,7 +65,7 @@
       '#dictMic .dict-glyph{font-size:21px;line-height:1}' +
       '#dictMic:active,#dictMic.live{background:linear-gradient(135deg,#dc2626,#f97316);animation:dictPulse 1.1s ease-in-out infinite}' +
       '@keyframes dictPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.5)}50%{box-shadow:0 0 0 14px rgba(220,38,38,0)}}' +
-      '#dictStatus{margin:0;font-size:11px;line-height:1.35;text-align:center;color:#ffd9d0;max-width:340px}' +
+      '#dictStatus{margin:0;padding:0 6px 6px;font-size:11px;line-height:1.4;text-align:center;color:#ffd9d0;max-width:340px;overflow-wrap:anywhere}' +'@media(max-width:640px){body.fi-chat-open #chatLauncher,body.fi-chat-open #fi-bell{display:none!important}}' +
       '#dictStatus:empty{display:none}';
     document.head.appendChild(s);
   }
@@ -215,6 +215,16 @@
     var win = document.getElementById('chatWindow');
     if (!win) return;
     style();
+    if (!win.__dictWatch) {
+      win.__dictWatch = true;
+      var sync = function () {
+        // While the panel is open on a phone it fills the screen, so the floating
+        // launcher and bell are put away instead of sitting on top of the controls.
+        document.body.classList.toggle('fi-chat-open', !win.hidden);
+      };
+      new MutationObserver(sync).observe(win, { attributes: true, attributeFilter: ['hidden'] });
+      sync();
+    }
     if (document.getElementById('dictBar')) { relabel(); return; }
     var bar = document.createElement('div');
     bar.id = 'dictBar';
