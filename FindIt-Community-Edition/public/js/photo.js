@@ -176,4 +176,30 @@ function decorate(){
  });
 }
 new MutationObserver(function(){addInput();decorate()}).observe(document.body,{childList:true,subtree:true});
+
+// The security-desk guest form: the same photo, from the camera or the gallery.
+function guestPhotoField(){
+ if(!document.body.classList.contains('guest-mode'))return;
+ var f=document.getElementById('reportForm');
+ if(!f||f.querySelector('#guestPhotoWrap'))return;
+ var wrap=document.createElement('div');
+ wrap.className='form-group span2'; wrap.id='guestPhotoWrap';
+ wrap.innerHTML='<label>Fotoğraf / Photo</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="guestPhotoCam" type="file" accept="image/*" capture="environment" style="display:none"><input id="guestPhotoGal" type="file" accept="image/*" style="display:none"><button type="button" class="btn secondary" id="guestPhotoCamBtn">Kamerayla çek</button><button type="button" class="btn secondary" id="guestPhotoGalBtn">Galeriden seç</button></div><div id="guestPhotoPrev" style="margin-top:8px;font-size:12px;color:var(--muted)"></div>';
+ var anchor=f.querySelector('button[type=submit]')||f.lastElementChild;
+ if(anchor&&anchor.parentNode)f.insertBefore(wrap,anchor);else f.appendChild(wrap);
+ var prev=wrap.querySelector('#guestPhotoPrev');
+ function take(file){
+  if(!file)return; prev.textContent='Yükleniyor…';
+  compress(file,function(data){
+   if(!data){prev.textContent='Fotoğraf çok büyük, başka bir tane seçin.';return}
+   photo=data; prev.innerHTML='<img src="'+data+'" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;vertical-align:middle"> Fotoğraf eklendi ✓';
+  });
+ }
+ var cam=wrap.querySelector('#guestPhotoCam'),gal=wrap.querySelector('#guestPhotoGal');
+ wrap.querySelector('#guestPhotoCamBtn').addEventListener('click',function(){cam.click()});
+ wrap.querySelector('#guestPhotoGalBtn').addEventListener('click',function(){gal.click()});
+ cam.addEventListener('change',function(e){take(e.target.files&&e.target.files[0])});
+ gal.addEventListener('change',function(e){take(e.target.files&&e.target.files[0])});
+}
+setInterval(guestPhotoField,1200); guestPhotoField();
 })();
