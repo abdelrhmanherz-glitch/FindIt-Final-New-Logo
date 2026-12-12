@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Bulunan eşya bildir · FindIt</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/palettes.css">
+<style>
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;padding:16px}
+main{max-width:600px;margin:0 auto;padding:18px;background:var(--panel);border:1px solid var(--border);border-radius:16px}
+h1{font-size:1.4rem;margin:0 0 14px}form{display:grid;gap:14px}label{display:grid;gap:5px;font-weight:600}input,textarea,select{width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px}
+fieldset{border:1px solid var(--border);border-radius:8px;padding:10px;margin:0;min-width:0}fieldset label{margin:4px 0 10px}input[type=file]{max-width:100%;padding:6px}button{font:inherit;font-weight:700;background:#22578f;color:white;border:0;border-radius:8px;padding:11px}button:disabled{opacity:.55}#guestPreview{max-width:160px;max-height:110px;margin-top:10px}#guestStatus{margin:0;color:var(--text)}
+</style>
+</head>
+<body>
+<main><h1>Bulunan eşya bildir</h1>
+<form id="guestForm">
+<label>Eşya adı<input name="title" minlength="3" maxlength="90" autocomplete="off" required></label>
+<label>Kategori<select name="category" required><option value="Electronics">Elektronik</option><option value="Accessories">Aksesuar</option><option value="Keys">Anahtarlar</option><option value="Bags">Çantalar</option><option value="Documents">Belgeler</option><option value="Other">Diğer</option></select></label>
+<label>Teslim alınacak güvenlik odası<select name="contactRoom" required><option value="">Seçin</option></select></label>
+<label>Açıklama<textarea name="description" rows="3" maxlength="700" placeholder="Renk, marka ve ayırt edici bilgiler"></textarea></label>
+<fieldset><legend>Fotoğraf</legend><label>Kamerayla çek<input id="guestPhotoCam" type="file" accept="image/*" capture="environment"></label><label>Galeriden seç<input id="guestPhotoGal" type="file" accept="image/*"></label><img id="guestPreview" alt="Seçilen eşyanın fotoğrafı" hidden></fieldset>
+<button type="submit" disabled>İlanı yayınla</button><p id="guestStatus" role="status" aria-live="polite"></p>
+</form></main>
+<script src="/js/theme-boot.js"></script><script src="/js/guest-post.js"></script></body></html>
