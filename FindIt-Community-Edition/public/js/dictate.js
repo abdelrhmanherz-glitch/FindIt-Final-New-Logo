@@ -4,7 +4,13 @@
 (function () {
   'use strict';
 
-  function siteLang() { return localStorage.getItem('fi-lang') || 'en'; }
+  // The header buttons (voice.js) save fi-voice-lang; the EN/TR toggle saves fi-lang.
+  // Whichever he touched last wins, and it is read again at every tap.
+  var lastPicked = '';
+  function siteLang() {
+    var l = lastPicked || localStorage.getItem('fi-voice-lang') || localStorage.getItem('fi-lang') || 'en';
+    return (l === 'tr' || l === 'ar') ? l : 'en';
+  }
   function isTr() { return siteLang() === 'tr'; }
   function langTag() {
     var l = siteLang();
@@ -40,7 +46,7 @@
 
   var btn = null, labelEl = null, statusEl = null;
   var state = 'idle';
-  var rec = null, prefix = '', acc = '', live = '', heard = false;
+  var rec = null, prefix = '', base = '', acc = '', live = '', heard = false;
 
   function box() { return document.getElementById('aiInput'); }
   function style() {
@@ -68,7 +74,7 @@
   function paint() {
     var f = box();
     if (!f) return;
-    f.value = [prefix.trim(), (acc + ' ' + live).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ');
+    f.value = [prefix.trim(), (base + ' ' + acc + ' ' + live).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ');
     f.dispatchEvent(new Event('input', { bubbles: true }));
   }
   function setState(next) {
@@ -76,7 +82,7 @@
     if (!btn) return;
     btn.classList.toggle('rec', next === 'rec');
     btn.classList.toggle('sending', next === 'sending');
-    labelEl.textContent = next === 'rec' ? t('rec') : (next === 'sending' ? t('sending') : t('idle'));
+    labelEl.textContent = next === 'rec' ? t('rec') + ' (' + langTag() + ')' : (next === 'sending' ? t('sending') : t('idle'));
     btn.setAttribute('aria-label', labelEl.textContent);
   }
 
@@ -86,7 +92,7 @@
     var f = box();
     if (!f) return;
     prefix = f.value || '';
-    acc = ''; live = ''; heard = false;
+    base = ''; acc = ''; live = ''; heard = false;
     say('');
     try { rec = new SR(); } catch (e) { say('recognition-failed (' + browserName() + ')'); return; }
     rec.lang = langTag();
@@ -119,6 +125,12 @@
     };
     rec.onend = function () {
       if (state === 'rec') {
+        // A new session starts with empty results, so keep what was heard so far and
+        // pick up the language again in case he changed it.
+        base = (base + ' ' + acc + ' ' + live).replace(/\s+/g, ' ').trim();
+        acc = ''; live = '';
+        rec.lang = langTag();
+        setState('rec');
         // Chrome ends a session after a pause; keep listening until he taps again.
         try { rec.start(); return; } catch (e) { /* fall through */ }
       }
@@ -139,7 +151,8 @@
 
   function finish() {
     if (state === 'idle') return;
-    acc = (acc + ' ' + live).replace(/\s+/g, ' ').trim();
+    acc = (base + ' ' + acc + ' ' + live).replace(/\s+/g, ' ').trim();
+    base = '';
     live = '';
     rec = null;
     if (!heard && !acc) {
@@ -198,7 +211,14 @@
   setTimeout(ensure, 400);
   document.addEventListener('click', function (e) {
     var el = e.target;
-    if (el && el.id === 'language') setTimeout(ensure, 0);
+    var lb = el && el.closest && el.closest('.langs button[data-lang]');
+    if (lb) lastPicked = lb.getAttribute('data-lang');
+    if (el && el.id === 'language') {
+      // The EN/TR toggle flips the saved site language after this click runs.
+      setTimeout(function () { lastPicked = localStorage.getItem('fi-lang') || ''; if (state === 'rec' && rec) { try { rec.stop(); } catch (x) { /* ended */ } } ensure(); }, 50);
+    }
+    if (lb && state === 'rec' && rec) { try { rec.stop(); } catch (x) { /* ended */ } }
+    if (lb || (el && el.id === 'language')) setTimeout(function () { if (state === 'idle') setState('idle'); else if (state === 'rec') setState('rec'); }, 80);
     if (el && el.closest && el.closest('#chatLauncher,#helperBtn')) setTimeout(ensure, 60);
   }, true);
 })();
