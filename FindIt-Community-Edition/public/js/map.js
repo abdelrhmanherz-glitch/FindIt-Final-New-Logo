@@ -109,7 +109,7 @@
     var colour = anyLost && anyFound ? '#a78bfa' : anyFound ? '#34d399' : '#f87171';
     var withPhoto = spot.items.filter(function (x) { return imageOf(x); })[0];
     var photo = imageOf(withPhoto);
-    var size = forced || (zoom >= 18 ? 46 : zoom >= 17 ? 38 : 0);
+    var size = forced || (zoom >= 18 ? 50 : zoom >= 17 ? 42 : 0);
     if (size && photo) {
       return window.L.divIcon({
         className: 'map-pin map-pin-photo-wrap',
@@ -278,14 +278,14 @@
         var rest = spot.items.filter(function (x) { return !imageOf(x); });
         var shown = withPhoto.slice(0, 12);
         var n = shown.length;
-        var size = n > 6 ? 34 : n > 1 ? 40 : 46;
+        var size = n > 6 ? 38 : n > 1 ? 44 : 50;
         shown.forEach(function (x, i) {
           var ll = [Number(x.lat), Number(x.lng)];
           if (n > 1) {
             // Spread the pins in a spiral measured in screen pixels, so they stay
             // evenly spaced however far the map is zoomed in.
             var base = state.map.project(ll, zoom);
-            var r = 14 + 15 * Math.sqrt(i);
+            var r = size * 0.75 + size * 0.95 * Math.sqrt(i);
             var ang = i * 2.399;
             ll = state.map.unproject(base.add([Math.cos(ang) * r, Math.sin(ang) * r]), zoom);
           }
