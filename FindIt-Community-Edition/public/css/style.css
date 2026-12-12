@@ -52,7 +52,7 @@
 .map-chips .chip{padding:10px 18px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);font:inherit;font-size:14px;cursor:pointer;min-height:44px}
 .map-chips .chip.active{background:var(--aqua);color:#04222b;border-color:var(--aqua);font-weight:700}
 .map-select{padding:11px 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--text);font:inherit;font-size:14px;min-height:44px;max-width:100%}
-.map-wrap{border-radius:18px;overflow:hidden;border:1px solid var(--border);height:min(60vh,520px);background:var(--panel2)}
+.map-wrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--border);height:min(78vh,760px);background:var(--panel2)}
 #campusMap{width:100%;height:100%}
 .map-count{color:var(--muted);font-size:13px;margin:12px 0 10px}
 .map-list{display:flex;flex-direction:column;gap:8px}
@@ -69,7 +69,7 @@
 .map-pop{border:0;border-radius:8px;padding:7px 13px;background:var(--aqua);color:#04222b;font-weight:700;cursor:pointer;margin-top:6px}
 .leaflet-popup-content{color:#15243c}
 .leaflet-container{font:inherit}
-@media(max-width:640px){.map-wrap{height:52vh}.map-row{padding:16px 14px}.map-chips .chip{flex:1 1 auto;text-align:center}}
+@media(max-width:640px){.map-wrap{height:68vh}.map-row{padding:16px 14px}.map-chips .chip{flex:1 1 auto;text-align:center}}
 
 /* --- campus map: pins, popups with the item photo, list thumbs --- */
 .map-pin-dot{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);color:#0b1220;font-size:12px;font-weight:800;line-height:1}
@@ -99,3 +99,22 @@
 @media(max-width:640px){.map-place-name{font-size:10px;left:12px}}
 
 .labels-hidden .map-place-name{display:none}
+
+/* The map carries the page: tapping a building opens this panel with that place's
+   reports, so no list of every report sits underneath the map. */
+.map-panel{position:absolute;top:12px;right:12px;width:330px;max-height:calc(100% - 24px);display:flex;flex-direction:column;z-index:600;background:rgba(9,14,24,.94);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.map-panel-hint{width:260px;padding:10px 12px;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.map-panel-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.map-panel-head strong{font-size:13.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-panel-head span{font-size:11.5px;color:var(--muted);flex:0 0 auto}
+.map-panel-close{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:0 2px}
+.map-panel-close:hover{color:#fff}
+.map-panel-body{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+.map-panel-body .map-row{padding:9px;gap:10px;min-height:48px;background:rgba(255,255,255,.03)}
+.map-panel-body .map-row-thumb{width:40px;height:40px}
+/* Close in, a pin is the item's own photo, so you recognise it without opening it. */
+.map-pin-photo-wrap{background:none;border:0}
+.map-pin-photo{display:block;border-radius:50%;overflow:hidden;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.55);background:#0b1220}
+.map-pin-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.map-pin-badge{position:absolute;right:-3px;top:-3px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;color:#0b1220;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #0b1220}
+@media(max-width:640px){.map-panel{width:min(86%,330px);top:8px;right:8px}.map-panel-hint{width:auto}}
