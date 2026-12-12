@@ -14,7 +14,7 @@
       all: 'All', lost: 'Lost', found: 'Found', anyPlace: 'Every place', anyCategory: 'Every category',
       empty: 'No report with a place yet. Add one and it appears here.',
       count: function (n) { return n + (n === 1 ? ' report on the map' : ' reports on the map'); },
-      floor: 'Floor', room: 'Room', open: 'Open', photoSpot: 'Taken at this spot',
+      floor: 'Floor', room: 'Room', open: 'Open', photoSpot: 'Taken at this spot', placeOnly: 'No reports here yet.',
       reports: function (n) { return n + ' reports here'; }, more: function (n) { return '+' + n + ' more in the list below'; }
     },
     tr: {
@@ -23,7 +23,7 @@
       all: 'Tümü', lost: 'Kayıp', found: 'Bulunan', anyPlace: 'Tüm yerler', anyCategory: 'Tüm kategoriler',
       empty: 'Henüz yeri olan ilan yok. Bir tane ekle, burada görünsün.',
       count: function (n) { return 'Haritada ' + n + ' ilan'; },
-      floor: 'Kat', room: 'Oda', open: 'Aç', photoSpot: 'Fotoğrafın çekildiği yer',
+      floor: 'Kat', room: 'Oda', open: 'Aç', photoSpot: 'Fotoğrafın çekildiği yer', placeOnly: 'Burada henüz ilan yok.',
       reports: function (n) { return 'Burada ' + n + ' ilan'; }, more: function (n) { return 'Listede ' + n + ' tane daha'; }
     }
   };
@@ -158,6 +158,26 @@
 
   function refit() { if (state.place) fitToPins(); else initialView(); }
 
+  // Every place on the list is on the map, whether or not a report sits there, so
+  // nothing looks missing. These are quiet square labels under the report pins.
+  function drawPlaces() {
+    if (!state.map || !window.L) return;
+    if (state.placeLayer) state.placeLayer.clearLayers();
+    state.placeLayer = window.L.layerGroup().addTo(state.map);
+    state.places.forEach(function (p) {
+      var name = lang() === 'tr' ? p.tr : p.en;
+      var short = name.split(' \u00b7 ')[0];
+      var icon = window.L.divIcon({
+        className: 'map-place-icon',
+        html: '<span class="map-place-dot"></span><span class="map-place-name">' + esc(short) + '</span>',
+        iconSize: [10, 10], iconAnchor: [5, 5]
+      });
+      window.L.marker([p.lat, p.lng], { icon: icon, title: name, keyboard: false, zIndexOffset: -500 })
+        .addTo(state.placeLayer)
+        .bindPopup('<div class="map-popup"><div class="map-popup-head">' + esc(name) + '</div><p class="map-popup-more">' + esc(t().placeOnly) + '</p></div>', { maxWidth: 240 });
+    });
+  }
+
   function draw() {
     var L = t();
     var rows = filtered();
@@ -202,6 +222,7 @@
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(state.map);
     draw();
+    drawPlaces();
     initialView();
     setTimeout(function () { if (state.map) { state.map.invalidateSize(); initialView(); } }, 250);
   }
@@ -216,7 +237,7 @@
       });
     });
     var place = document.getElementById('mapPlace');
-    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); refit(); });
+    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); drawPlaces(); refit(); });
     var cat = document.getElementById('mapCat');
     if (cat) cat.addEventListener('change', function () { state.category = cat.value; draw(); });
     var list = document.getElementById('mapList');
