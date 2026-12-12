@@ -35,13 +35,13 @@ const CAMPUS = [
 // Old reports carry a written place. These are the words that identify one.
 const ALIASES = [
   { id: 'muhendislik', words: ['mühendislik', 'muhendislik', 'engineering', 'computer lab', 'bilgisayar'] },
-  { id: 'kampus', words: ['kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'bus stop', 'kavşak', 'kavsak'] },
+  { id: 'kampus', words: ['kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'cafeteria', 'bus stop', 'kavşak', 'kavsak', 'auditorium', 'parking', 'otopark'] },
   { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
   { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
   { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
   { id: 'fenedebiyat', words: ['fen edebiyat', 'fen-edebiyat', 'arts & sciences'] },
   { id: 'saglik', words: ['sağlık bilimleri', 'saglik bilimleri', 'health sciences'] },
-  { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar', 'fine arts'] },
+  { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar', 'fine arts', 'arts building'] },
   { id: 'myo', words: ['meslek yüksekokulu', 'vocational'] },
   { id: 'iibf', words: ['iktisadi', 'iibf', 'economics'] },
   { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi', 'hastane', 'hospital'] },
@@ -82,9 +82,18 @@ function nearest(lat, lng, maxMetres) {
   return bestD <= (maxMetres || 250) ? { place: best, metres: Math.round(bestD) } : null;
 }
 
+// Turkish capitals and accents must not hide a place name, so the text is folded
+// before it is compared ("İlahiyat" and "ilahiyat" are the same word).
+function fold(text) {
+  return String(text || '')
+    .replace(/\u0130/g, 'i').replace(/\u0131/g, 'i')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 // The place id written into a report's location text, if one is recognisable.
 function guess(text) {
-  const value = String(text || '').toLowerCase();
+  const value = fold(text);
   if (!value) return null;
   for (const row of ALIASES) {
     for (const w of row.words) if (value.indexOf(w) !== -1) return row.id;
