@@ -226,6 +226,61 @@ async function callModel(key, contents, lang) {
   return null;
 }
 
+
+// Same turn as callModel, but the words arrive as the model writes them. Each text
+// delta is handed to onDelta so the person reads the answer while it is still being
+// composed instead of watching a spinner.
+async function streamModel(key, contents, lang, onDelta) {
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: systemPrompt(lang) }] },
+    contents,
+    tools: TOOLS,
+    generationConfig: { temperature: 0.3, maxOutputTokens: 500 }
+  });
+  const plan = models();
+  for (let i = 0; i < plan.length; i++) {
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 15000);
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + plan[i] + ':streamGenerateContent?alt=sse', {
+        method: 'POST', signal: ac.signal,
+        headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+        body: payload
+      });
+      if (!r.ok || !r.body) { if ([400, 401, 403].includes(r.status)) return null; continue; }
+      const parts = [];
+      const calls = [];
+      let text = '';
+      let buf = '';
+      const decoder = new TextDecoder();
+      for await (const chunk of r.body) {
+        buf += decoder.decode(chunk, { stream: true });
+        let cut;
+        while ((cut = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, cut).trim();
+          buf = buf.slice(cut + 1);
+          if (line.indexOf('data:') !== 0) continue;
+          const raw = line.slice(5).trim();
+          if (!raw || raw === '[DONE]') continue;
+          let data = null;
+          try { data = JSON.parse(raw); } catch (e) { continue; }
+          const ps = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+          for (const part of ps) {
+            if (part.text) { text += part.text; if (onDelta) onDelta(part.text); }
+            if (part.functionCall) calls.push({ name: part.functionCall.name, args: part.functionCall.args || {} });
+            parts.push(part);
+          }
+        }
+      }
+      if (!calls.length && !text.trim()) continue;
+      return { calls, text: text.trim(), parts };
+    } catch (e) {
+      /* next model */
+    } finally { clearTimeout(tm); }
+  }
+  return null;
+}
+
 // One conversation turn. Returns { reply, listings, created }.
 async function answer(db, deps, user, body) {
   const key = process.env.GEMINI_API_KEY;
@@ -272,4 +327,54 @@ async function answer(db, deps, user, body) {
   return { reply: last, listings, created };
 }
 
-module.exports = { answer, searchListings, createListing, getListing, TOOLS };
+
+// The same turn, streamed. onDelta gets each piece of text as it is written,
+// onReset says the words so far were only the model thinking out loud before a tool
+// call, so the client should clear the bubble and keep waiting.
+async function answerStream(db, deps, user, body, onDelta, onReset) {
+  const key = process.env.GEMINI_API_KEY;
+  const message = clean(body && body.message, 500);
+  const lang = clean(body && body.lang, 5);
+  if (!key) return { reply: 'The assistant is not set up right now. Please try again later.', listings: [], created: null };
+  if (!message) return { reply: 'Ask me about a lost or found item.', listings: [], created: null };
+  const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
+  const contents = [];
+  for (const m of history) {
+    if (!m || typeof m.content !== 'string') continue;
+    const role = m.role === 'assistant' ? 'model' : 'user';
+    contents.push({ role, parts: [{ text: m.content.slice(0, 400) }] });
+  }
+  contents.push({ role: 'user', parts: [{ text: message }] });
+  let listings = [];
+  let created = null;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const out = await streamModel(key, contents, lang, onDelta);
+    if (!out) break;
+    if (!out.calls.length) {
+      return { reply: out.text || 'I could not find an answer for that.', listings, created };
+    }
+    if (onReset) onReset();
+    const ask = out.calls.find(c => c.name === 'ask_user');
+    if (ask) {
+      return { reply: clean(ask.args.question, 300) || 'Can you tell me the colour and the place?', listings, created };
+    }
+    contents.push({ role: 'model', parts: out.parts });
+    const responses = [];
+    for (const call of out.calls) {
+      const result = await runTool(db, deps, user, call.name, call.args);
+      if (result && result.listings) listings = result.listings;
+      if (result && result.ok && result.listing && call.name === 'create_listing') {
+        created = result.listing;
+        if (result.matches) listings = result.matches;
+      }
+      responses.push({ functionResponse: { name: call.name, response: { result } } });
+    }
+    contents.push({ role: 'user', parts: responses });
+  }
+  const last = listings.length
+    ? 'Here are the closest reports I could find.'
+    : 'I could not find a matching report. Try a different colour, place or date.';
+  return { reply: last, listings, created };
+}
+
+module.exports = { answer, answerStream, searchListings, createListing, getListing, TOOLS };
