@@ -15,7 +15,7 @@ const PLACES = [
   { id: 'sosyal', en: 'Social Life & Culture Centre', tr: 'Sosyal Yaşam ve Kültür Merkezi', area: 'north', lat: 40.571980, lng: 34.986090 },
   { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.572160, lng: 34.986190 },
   { id: 'rektorluk', en: 'Rectorate (Rektörlük)', tr: 'Rektörlük', area: 'north', lat: 40.570889, lng: 34.981059 },
-  { id: 'cami', en: 'Mosque (Cami)', tr: 'Cami', area: 'north', lat: 40.566589, lng: 34.983122 },
+  { id: 'cami', en: 'Mosque (Cami)', tr: 'Cami', area: 'north', lat: 40.566800, lng: 34.982000 },
   { id: 'otopark', en: 'Car park (Otopark)', tr: 'Otopark', area: 'north', lat: 40.5695741, lng: 34.9803698 },
   // Ulukavak campus
   { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.566628, lng: 34.933112 },
