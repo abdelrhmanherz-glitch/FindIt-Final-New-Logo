@@ -141,7 +141,7 @@ function open(it){
   const em=(it.contactEmail||'').trim(),ph=(it.contactPhone||'').trim(),dg=ph.replace(/\D/g,'');
   const img=it.image&&/^(data:image\/|\/|https?:\/\/)/.test(it.image)?it.image:'/assets/'+String(it.category||'other').toLowerCase()+'.svg';
   let c='';
-  if(it.guest){c='<div class="ct-box"><strong>'+(isTR()?'Teslim alınacak yer':'Collect it from')+'</strong><div class="ct-row">'+esc(GUEST_ROOM_LABEL[it.contactRoom]||it.location||'')+'</div><div class="ct-row muted">'+(isTR()?'Kimliğinizle güvenlik görevlisine başvurun.':'Bring your ID to the security desk and collect it in person.')+'</div></div>'}
+  if(it.guest){c='<div class="ct-box"><div class="ct-row muted">'+(isTR()?'Yayınlayan: ':'Posted by: ')+'Güvenlik Masası</div><strong>'+(isTR()?'Teslim alınacak yer':'Collect it from')+'</strong><div class="ct-row">'+esc(GUEST_ROOM_LABEL[it.contactRoom]||it.location||'')+'</div><div class="ct-row muted">'+(isTR()?'Eşyanın size ait olduğunu güvenlik görevlisine yüz yüze doğrulayın.':'Confirm ownership with the guard in person.')+'</div></div>'}
   else if(it.type==='found'){
     c='<div class="ct-box" id="proofBox"><strong>'+L.proofTitle+'</strong><div class="ct-row muted">…</div></div>';
   }else if(em||ph){
