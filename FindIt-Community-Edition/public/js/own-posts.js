@@ -70,6 +70,7 @@
     s.textContent =
       '.fi-dots{margin-left:auto;width:38px;height:38px;border-radius:50%;border:1px solid var(--border,#3a4663);background:var(--panel2,#222b45);color:inherit;font-size:22px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}' +
       '.fi-dots:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}' +
+      '.card-actions .fi-edit{display:none!important}' +
       '.fi-menu{position:absolute;z-index:3000;min-width:160px;padding:6px;border-radius:12px;background:var(--panel,#1a2238);color:var(--text,#f4f7ff);border:1px solid var(--border,#3a4663);box-shadow:0 14px 40px rgba(0,0,0,.35)}' +
       '.fi-menu button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:11px 12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}' +
       '.fi-menu button:hover{background:var(--panel2,#222b45)}' +
@@ -205,6 +206,14 @@
       .catch(function () { return []; });
   }
 
+  var lastCardId = '';
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest && e.target.closest('article.item-card');
+    if (!c) return;
+    var m = c.querySelector('[data-match]');
+    if (m) lastCardId = m.getAttribute('data-match');
+  }, true);
+
   function decorate() {
     if (!token()) return;
     styleOnce();
@@ -214,6 +223,24 @@
       if (!box || box.querySelector('.fi-dots')) return;
       box.appendChild(dotsButton(d.getAttribute('data-id')));
     });
+    // own cards without a Delete button (Explore): still get the menu
+    var bare = [].slice.call(document.querySelectorAll('article.item-card')).filter(function (c) {
+      return !c.querySelector('.fi-dots') && c.querySelector('[data-match]');
+    });
+    if (bare.length) {
+      ownItems().then(function (mine) {
+        var ids = {};
+        mine.forEach(function (x) { ids[x.id] = 1; });
+        bare.forEach(function (c) {
+          if (c.querySelector('.fi-dots')) return;
+          var id = c.querySelector('[data-match]').getAttribute('data-match');
+          if (!ids[id]) return;
+          var box = c.querySelector('.card-actions');
+          if (!box) return;
+          box.appendChild(dotsButton(id));
+        });
+      });
+    }
     // profile "my posts"
     [].slice.call(document.querySelectorAll('.profile-ad .row [data-act="delete"]')).forEach(function (d) {
       var box = d.parentNode;
@@ -226,7 +253,8 @@
       head.setAttribute('data-fi-own', '1');
       var title = (head.querySelector('h2') || {}).textContent || '';
       ownItems().then(function (mine) {
-        var hit = mine.filter(function (x) { return x.title === title; })[0];
+        var hit = mine.filter(function (x) { return x.id === lastCardId; })[0] ||
+          mine.filter(function (x) { return x.title === title; })[0];
         if (!hit || head.querySelector('.fi-dots')) return;
         var b = dotsButton(hit.id);
         var close = head.querySelector('[data-close]');
