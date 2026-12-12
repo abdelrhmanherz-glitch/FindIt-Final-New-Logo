@@ -180,7 +180,7 @@
       // The library, the dining hall and the social centre share one building, so
       // their names are stacked in a fixed order instead of sitting on top of each other.
       var DY = { kutuphane: 22, sosyal: 0, yemekhane: -22,
-                 spor: -14, stadyum: 14, tip: -14, fenedebiyat: 14,
+                 spor: -14, stadyum: 14, tip: -21, fenedebiyat: 21,
                  guzelsanatlar: -14, myo: 14 };
       var dy = DY[p.id] || 0;
       var icon = window.L.divIcon({
