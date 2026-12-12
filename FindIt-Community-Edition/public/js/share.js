@@ -25,7 +25,7 @@
       '.fi-deep{position:fixed;inset:0;z-index:9997;background:rgba(4,12,18,.72);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}',
       '.fi-deep-card{width:min(560px,100%);background:#0f1a24;color:#e8f1f8;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:22px;font:15px/1.5 system-ui,sans-serif;box-shadow:0 24px 60px rgba(0,0,0,.5)}',
       '.fi-deep-card h2{margin:6px 0 4px;font-size:20px}',
-      '.fi-deep-card .fi-kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#2ee6c5}',
+      '.fi-deep-card .fi-kicker{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#4f8fd0}',
       '.fi-deep-card img{width:100%;border-radius:12px;margin:12px 0;display:block}',
       '.fi-deep-card p{margin:6px 0;opacity:.9}',
       '.fi-deep-card .fi-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}',
