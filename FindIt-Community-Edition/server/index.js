@@ -56,6 +56,42 @@ if(route==='/api/stats'&&req.method==='GET'){const shown=(db.activity||[]).filte
 if(route==='/api/feedback'&&req.method==='GET')return json(res,200,(db.feedback||[]).filter(x=>x.status==='published').map(({id,name,rating,message,date,demo})=>({id,name,rating,message,date,demo})).sort((a,b)=>b.date.localeCompare(a.date)));
 
 if(route==='/api/feedback/mine'&&req.method==='GET'){if(!user)return json(res,401,{error:'Sign in to view your feedback'});return json(res,200,(db.feedback||[]).filter(x=>x.userId===user.id).sort((a,b)=>b.date.localeCompare(a.date)))}
+// The author of a review or a support ticket can change or remove their own entry.
+// An admin keeps the powers it already had. Nothing here touches anyone else's.
+const fbId=route.match(/^\/api\/feedback\/([^/]+)$/);
+if(fbId&&(req.method==='PUT'||req.method==='PATCH')){
+  if(!user)return json(res,401,{error:'Sign in to change your feedback'});
+  db.feedback??=[];const e=db.feedback.find(x=>x.id===decodeURIComponent(fbId[1]));
+  if(!e)return json(res,404,{error:'Feedback not found'});
+  if(e.userId!==user.id&&user.role!=='admin')return json(res,403,{error:'You can only edit your own feedback'});
+  const b=await body(req),rating=b.rating==null?e.rating:Number(b.rating),message=String(b.message==null?e.message:b.message||'').trim();
+  if(!Number.isInteger(rating)||rating<1||rating>5||message.length<10||message.length>600)return json(res,400,{error:'Choose 1\u20135 stars and write 10\u2013600 characters'});
+  e.rating=rating;e.message=message;e.editedAt=new Date().toISOString();save(db);activity(db,user,'Feedback','Edited a review');return json(res,200,e);
+}
+if(fbId&&req.method==='DELETE'){
+  if(!user)return json(res,401,{error:'Sign in to delete your feedback'});
+  db.feedback??=[];const i=db.feedback.findIndex(x=>x.id===decodeURIComponent(fbId[1]));
+  if(i<0)return json(res,404,{error:'Feedback not found'});
+  if(db.feedback[i].userId!==user.id&&user.role!=='admin')return json(res,403,{error:'You can only delete your own feedback'});
+  const [gone]=db.feedback.splice(i,1);save(db);activity(db,user,'Feedback','Deleted a review');return json(res,200,{ok:true,id:gone.id});
+}
+const supId=route.match(/^\/api\/support\/([^/]+)$/);
+if(supId&&(req.method==='PUT'||req.method==='PATCH')){
+  if(!user)return json(res,401,{error:'Sign in to change your ticket'});
+  db.tickets??=[];const e=db.tickets.find(x=>x.id===decodeURIComponent(supId[1]));
+  if(!e)return json(res,404,{error:'Ticket not found'});
+  if(e.userId!==user.id&&user.role!=='admin')return json(res,403,{error:'You can only edit your own ticket'});
+  const b=await body(req),subject=String(b.subject==null?e.subject:b.subject||'').trim(),message=String(b.message==null?e.message:b.message||'').trim();
+  if(subject.length<4||subject.length>100||message.length<10||message.length>1200)return json(res,400,{error:'Please enter a subject and message (10\u20131200 characters)'});
+  e.subject=subject;e.message=message;e.updatedAt=new Date().toISOString();save(db);activity(db,user,'Support request','Edited a ticket');return json(res,200,e);
+}
+if(supId&&req.method==='DELETE'){
+  if(!user)return json(res,401,{error:'Sign in to delete your ticket'});
+  db.tickets??=[];const i=db.tickets.findIndex(x=>x.id===decodeURIComponent(supId[1]));
+  if(i<0)return json(res,404,{error:'Ticket not found'});
+  if(db.tickets[i].userId!==user.id&&user.role!=='admin')return json(res,403,{error:'You can only delete your own ticket'});
+  const [gone]=db.tickets.splice(i,1);save(db);activity(db,user,'Support request','Deleted a ticket');return json(res,200,{ok:true,id:gone.id});
+}
 if(route==='/api/feedback'&&req.method==='POST'){if(!user)return json(res,401,{error:'Sign in to leave feedback'});const b=await body(req),rating=Number(b.rating),message=String(b.message||'').trim();if(!Number.isInteger(rating)||rating<1||rating>5||message.length<10||message.length>600)return json(res,400,{error:'Choose 1–5 stars and write 10–600 characters'});db.feedback??=[];const entry={id:crypto.randomUUID(),userId:user.id,name:user.name,rating,message,date:new Date().toISOString(),status:'published',demo:false};db.feedback.unshift(entry);activity(db,user,'Feedback','Submitted '+rating+' star review');save(db);return json(res,201,entry)}
 if(route==='/api/support'&&req.method==='POST'){if(!user)return json(res,401,{error:'Sign in to contact support'});const b=await body(req),subject=String(b.subject||'').trim(),message=String(b.message||'').trim();if(subject.length<4||subject.length>100||message.length<10||message.length>1200)return json(res,400,{error:'Please enter a subject and message (10–1200 characters)'});db.tickets??=[];const entry={id:crypto.randomUUID(),userId:user.id,name:user.name,subject,message,status:'open',reply:'',date:new Date().toISOString(),updatedAt:new Date().toISOString(),demo:false};db.tickets.unshift(entry);activity(db,user,'Support request',subject);save(db);return json(res,201,entry)}
 if(route==='/api/support/mine'&&req.method==='GET'){if(!user)return json(res,401,{error:'Sign in to view your tickets'});return json(res,200,(db.tickets||[]).filter(x=>x.userId===user.id).sort((a,b)=>b.date.localeCompare(a.date)))}
