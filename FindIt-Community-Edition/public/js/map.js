@@ -177,7 +177,10 @@
       var short = name.split(' \u00b7 ')[0];
       // Neighbouring places get their names nudged up or down so two labels never
       // sit on top of each other on a crowded block.
-      var dy = [0, -24, 24][state.places.indexOf(p) % 3];
+      // The library, the dining hall and the social centre share one building, so
+      // their names are stacked in a fixed order instead of sitting on top of each other.
+      var DY = { kutuphane: 22, sosyal: 0, yemekhane: -22 };
+      var dy = DY[p.id] || 0;
       var icon = window.L.divIcon({
         className: 'map-place-icon',
         html: '<span class="map-place-dot"></span><span class="map-place-name" style="top:' + (dy - 3) + 'px">' + esc(short) + '</span>',
