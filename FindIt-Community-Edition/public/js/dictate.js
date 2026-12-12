@@ -56,7 +56,7 @@
     s.id = 'dictStyle';
     s.textContent =
       '#chatWindow .chat-header strong,#chatWindow .chat-header small{display:none!important}' +
-      '#chatWindow .panel-mic,#chatWindow .mode-btn,#chatWindow .wake-hint{display:none!important}' +
+      '#chatWindow .panel-mic,#chatWindow form .panel-mic,form .panel-mic,#chatWindow .mode-btn,#chatWindow .wake-hint{display:none!important}' +
       '#dictBar{order:4;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 10px 8px}' +
       '#dictMic{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;max-width:340px;' +
       'padding:13px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#7465f5,#12b7ba);' +
