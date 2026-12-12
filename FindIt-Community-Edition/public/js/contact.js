@@ -152,8 +152,6 @@ function open(it){
   }else if(it.hasContact)c='<div class="ct-box"><strong>'+L.contact+'</strong><div class="ct-row muted">'+L.signinContact+'</div></div>';
   else c='<div class="ct-box">'+L.none+'</div>';
   window.__fiItem=it;
-  // The map opens a report's own detail window through this hook.
-  window.__fiOpenItem=open;
   const rp='<div class="ct-box" id="rpBox"><button type="button" id="rpOpen" class="rp-open">⚑ '+L.rpBtn+'</button></div>';
   const root=document.getElementById('modalRoot');
   root.innerHTML='<div class="overlay" id="ctOverlay"><div class="lens-frame"><div class="modal fade"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(fdate(it.date))+'</div>'+c+rp+'</div><span class="lens-handle" aria-hidden="true"><i class="lens-collar"></i><i class="lens-bar"></i></span></div></div>';
@@ -168,4 +166,6 @@ document.addEventListener('click',async e=>{
   try{const r=await fetch('/api/items',{headers:tk()?{Authorization:'Bearer '+tk()}:{}});const all=await r.json();const it=all.find(x=>x.id===id);if(it)open(it)}catch(_){}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('modalRoot').innerHTML=''});
+// The map opens a report's own detail window through this hook.
+window.__fiOpenItem=open;
 })();
