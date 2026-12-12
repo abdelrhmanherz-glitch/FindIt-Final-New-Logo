@@ -127,19 +127,29 @@ function attach(item, buildingId, floor, room, photoLat, photoLng) {
   item.floor = clean(floor, 12);
   item.room = clean(room, 24);
   const lat = Number(photoLat), lng = Number(photoLng);
-  if (isFinite(lat) && isFinite(lng) && lat !== 0 && lng !== 0 && insideCampus(lat, lng)) {
+  const hasGeo = isFinite(lat) && isFinite(lng) && lat !== 0 && lng !== 0 && insideCampus(lat, lng);
+  // The building the reporter picked is the authority on where the item was. A
+  // photo's position is a suggestion they confirm in the form, never a decision
+  // this function makes for them; it only sharpens the pin once a building is set.
+  if (place) {
+    item.building = place.id;
+    if (hasGeo) {
+      item.lat = Math.round(lat * 1e6) / 1e6;
+      item.lng = Math.round(lng * 1e6) / 1e6;
+      item.geo = true;
+    } else {
+      item.lat = place.lat;
+      item.lng = place.lng;
+      item.geo = false;
+    }
+    return item;
+  }
+  if (hasGeo) {
     const near = nearest(lat, lng, 300);
     item.building = near ? near.place.id : '';
     item.lat = Math.round(lat * 1e6) / 1e6;
     item.lng = Math.round(lng * 1e6) / 1e6;
     item.geo = true;
-    return item;
-  }
-  if (place) {
-    item.building = place.id;
-    item.lat = place.lat;
-    item.lng = place.lng;
-    item.geo = false;
     return item;
   }
   delete item.building;
@@ -198,6 +208,11 @@ function migrate(db) {
 module.exports = async function (route, req, res, db, h) {
   if (route === '/api/places' && req.method === 'GET') {
     h.json(res, 200, { places: list() });
+    return true;
+  }
+  // Faculty -> floor -> place type, all from server/locations.js.
+  if (route === '/api/locations' && req.method === 'GET') {
+    h.json(res, 200, require('./locations').list(list()));
     return true;
   }
   return false;
