@@ -44,7 +44,8 @@
       noFeedback: 'You have not left feedback yet.',
       myTickets: 'My questions & complaints',
       noTickets: 'You have not sent a question or complaint yet.',
-      feedbackNote: 'Only you see this here. The public community feedback page shows everyone\'s reviews.'
+      feedbackNote: 'Only you see this here. The public community feedback page shows everyone\'s reviews.',
+      more: 'More'
     },
     tr: {
       title: 'Profilin',
@@ -84,7 +85,8 @@
       noFeedback: 'Henüz geri bildirim bırakmadın.',
       myTickets: 'Sorularım ve şikayetlerim',
       noTickets: 'Henüz soru veya şikayet göndermedin.',
-      feedbackNote: 'Bunu yalnızca sen görürsün. Herkese açık geri bildirim sayfası tüm yorumları gösterir.'
+      feedbackNote: 'Bunu yalnızca sen görürsün. Herkese açık geri bildirim sayfası tüm yorumları gösterir.',
+      more: 'Daha fazla'
     }
   };
 
@@ -163,13 +165,21 @@
 
   var myFeedback = [], myTickets = [];
 
+  // The three-dot menu that lets the author change or remove what they wrote.
+  // It only ever appears on their own entries; the server checks the author too.
+  function ownDots(kind, id) {
+    return '<button class="own-dots" type="button" data-own="' + kind + '" data-id="' + esc(id) + '" aria-label="' + esc(t().more) + '">\u22ee</button>';
+  }
+
   function feedbackList() {
     if (!myFeedback.length) return '<div class="profile-empty">' + esc(t().noFeedback) + '</div>';
     return myFeedback.map(function (f) {
       var stars = '\u2605'.repeat(Math.max(0, Math.min(5, f.rating || 0)));
-      return '<article class="profile-ad" style="display:block"><div class="body">' +
-        '<p style="margin:0 0 6px;color:#f5c451">' + stars + '</p>' +
-        '<p style="margin:0 0 6px">' + esc(f.message || '') + '</p>' +
+      return '<article class="profile-ad" data-fb="' + esc(f.id) + '" style="display:block;position:relative"><div class="body">' +
+        '<div style="display:flex;align-items:flex-start;gap:8px">' +
+        '<p data-own-stars style="margin:0 0 6px;color:#f5c451;flex:1">' + stars + '</p>' + ownDots('feedback', f.id) +
+        '</div>' +
+        '<p data-own-msg style="margin:0 0 6px">' + esc(f.message || '') + '</p>' +
         '<p style="opacity:.6;margin:0">' + esc(dateLabel(f.date)) + '</p>' +
         '</div></article>';
     }).join('');
@@ -178,9 +188,11 @@
   function ticketList() {
     if (!myTickets.length) return '<div class="profile-empty">' + esc(t().noTickets) + '</div>';
     return myTickets.map(function (k) {
-      return '<article class="profile-ad" style="display:block"><div class="body">' +
-        '<p style="margin:0 0 6px"><strong>' + esc(k.subject || '') + '</strong></p>' +
-        '<p style="margin:0 0 6px">' + esc(k.message || '') + '</p>' +
+      return '<article class="profile-ad" data-sup="' + esc(k.id) + '" style="display:block;position:relative"><div class="body">' +
+        '<div style="display:flex;align-items:flex-start;gap:8px">' +
+        '<p data-own-subject style="margin:0 0 6px;flex:1"><strong>' + esc(k.subject || '') + '</strong></p>' + ownDots('support', k.id) +
+        '</div>' +
+        '<p data-own-msg style="margin:0 0 6px">' + esc(k.message || '') + '</p>' +
         '<p style="opacity:.6;margin:0">' + esc(dateLabel(k.date)) + (k.status ? ' \u00b7 ' + esc(k.status) : '') + '</p>' +
         '</div></article>';
     }).join('');
@@ -325,6 +337,9 @@
         else toast(e.message);
       });
   }
+
+  // own-entries.js calls this after an edit or a delete so the page redraws.
+  window.__fiProfileReload = load;
 
   el('photoInput').addEventListener('change', function (event) {
     var file = event.target.files && event.target.files[0];
