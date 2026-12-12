@@ -75,42 +75,6 @@ async function realAIChatStream(req,res,db,user,bgSave){
   send({reply:(out&&out.reply)||'The assistant could not answer just now. Please try again.',listings:(out&&out.listings)||[],created:(out&&out.created)||null,done:true});
   try{res.end()}catch(e){}
 }
-// Speech to text without the browser's recognizer: the phone records with
-// MediaRecorder and sends the audio here, so it works in an in-app browser too.
-const trLimits=new Map();
-async function transcribeAudio(req,res){
-  const key=process.env.GEMINI_API_KEY;
-  if(!key)return json(res,503,{error:'Transcription is not configured.'});
-  const ip=auth.clientIp(req),now=Date.now();
-  const rec=trLimits.get(ip)||{count:0,reset:now+600000};
-  if(now>rec.reset){rec.count=0;rec.reset=now+600000}
-  if(++rec.count>200){trLimits.set(ip,rec);return json(res,429,{error:'Too many recordings. Please wait a minute.'})}
-  trLimits.set(ip,rec);
-  const b=await body(req);
-  const audio=String(b.audio||'');
-  const mime=String(b.mime||'audio/webm').slice(0,60);
-  const lang=String(b.lang||'en').slice(0,5);
-  if(audio.length<200)return json(res,400,{error:'No audio received.'});
-  if(audio.length>800000)return json(res,413,{error:'That recording is too long. Keep it under a minute.'});
-  const langName={en:'English',tr:'Turkish',ar:'Arabic'}[lang]||'English';
-  const prompt='Transcribe this recording exactly as it was spoken. It is a question or command for a campus lost-and-found website. The speaker is most likely speaking '+langName+', so write the transcript in that language and its own script. Reply with the transcript only, no quotes and no commentary. If the recording has no clear speech, is silence or noise, reply with exactly NONE and nothing else.';
-  const payload={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:mime,data:audio}}]}],generationConfig:{maxOutputTokens:256,temperature:0,thinkingConfig:{thinkingBudget:0}}};
-  const models=[process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite'];
-  for(const m of models){
-    const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),9000);
-    try{
-      const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',signal:ac.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      const d=await r.json().catch(()=>({}));
-      if(!r.ok){if([400,401,403].includes(r.status))return json(res,502,{error:'Transcription failed.'});continue}
-      const parts=(d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[];
-      let text=parts.map(function(x){return x.text||''}).join(' ').trim();
-      if(/^none$/i.test(text))text='';
-      return json(res,200,{text:text});
-    }catch(e){/* next model */}
-    finally{clearTimeout(tm)}
-  }
-  return json(res,502,{error:'Transcription failed.'});
-}
 async function realAIChatInner(req,res,db,user,bgSave){
   const key=process.env.GEMINI_API_KEY;
   if(!key)return json(res,503,{error:'AI is not configured. Set GEMINI_API_KEY in the server environment.'});
@@ -140,7 +104,7 @@ if(await require('./voice')(route,req,res,db,{json,body,save,bgSave,crypto,user,
 if(route==='/api/health'&&req.method==='GET'){const sh=storeHealth();return json(res,200,{ok:sh.ok!==false,storage:sh.mode,storageOk:sh.ok,time:new Date().toISOString()})}
 if(route==='/api/ready'&&req.method==='GET'){const sh=storeHealth();return json(res,sh.ok!==false?200:503,{ready:sh.ok!==false,storage:sh.mode})}
 if(route==='/api/ai/status'&&req.method==='GET')return json(res,200,{configured:Boolean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fallback:process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',lastError:lastAiError});
-if(route==='/api/ai/translate'&&req.method==='POST'){const key=process.env.GEMINI_API_KEY;const b=await body(req),q=String(b.q||'').trim().slice(0,80);if(!key||q.length<2)return json(res,200,{terms:[]});const L=globalThis.__tqL||(globalThis.__tqL=new Map()),ip=auth.clientIp(req),now=Date.now(),rc=L.get(ip)||{c:0,r:now+600000};if(now>rc.r){rc.c=0;rc.r=now+600000}rc.c++;L.set(ip,rc);if(rc.c>30)return json(res,200,{terms:[]});if(!aiGate())return json(res,200,{terms:[]});const payload=JSON.stringify({contents:[{role:'user',parts:[{text:'Translate this lost-and-found item search into English, Turkish and Arabic. Reply ONLY with a JSON array of up to 3 short strings, one per language, skipping the language of the query. Search: '+JSON.stringify(q)}]}],generationConfig:{maxOutputTokens:400,responseMimeType:'application/json'}});const pm=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fm=process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',plan=[pm,pm,fm];for(let i=0;i<plan.length;i++){if(i>0)await new Promise(r=>setTimeout(r,600));const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);try{const rs=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+plan[i]+':generateContent',{method:'POST',signal:ac.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:payload});const rj=await rs.json().catch(()=>({}));if(!rs.ok){if([400,401,403].includes(rs.status))break;continue};const tx=(rj.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');const arr=JSON.parse(tx);if(Array.isArray(arr)){const terms=arr.filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim().slice(0,60)).slice(0,6);return json(res,200,{terms})}}catch(e){}finally{clearTimeout(tm)}}return json(res,200,{terms:[]})}if(route==='/api/ai/chat'&&req.method==='POST')return await realAIChat(req,res,db,user,bgSave);if(route==='/api/ai/chat/stream'&&req.method==='POST')return await realAIChatStream(req,res,db,user,bgSave);if(route==='/api/ai/transcribe'&&req.method==='POST')return await transcribeAudio(req,res);
+if(route==='/api/ai/translate'&&req.method==='POST'){const key=process.env.GEMINI_API_KEY;const b=await body(req),q=String(b.q||'').trim().slice(0,80);if(!key||q.length<2)return json(res,200,{terms:[]});const L=globalThis.__tqL||(globalThis.__tqL=new Map()),ip=auth.clientIp(req),now=Date.now(),rc=L.get(ip)||{c:0,r:now+600000};if(now>rc.r){rc.c=0;rc.r=now+600000}rc.c++;L.set(ip,rc);if(rc.c>30)return json(res,200,{terms:[]});if(!aiGate())return json(res,200,{terms:[]});const payload=JSON.stringify({contents:[{role:'user',parts:[{text:'Translate this lost-and-found item search into English, Turkish and Arabic. Reply ONLY with a JSON array of up to 3 short strings, one per language, skipping the language of the query. Search: '+JSON.stringify(q)}]}],generationConfig:{maxOutputTokens:400,responseMimeType:'application/json'}});const pm=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fm=process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',plan=[pm,pm,fm];for(let i=0;i<plan.length;i++){if(i>0)await new Promise(r=>setTimeout(r,600));const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);try{const rs=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+plan[i]+':generateContent',{method:'POST',signal:ac.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:payload});const rj=await rs.json().catch(()=>({}));if(!rs.ok){if([400,401,403].includes(rs.status))break;continue};const tx=(rj.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');const arr=JSON.parse(tx);if(Array.isArray(arr)){const terms=arr.filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim().slice(0,60)).slice(0,6);return json(res,200,{terms})}}catch(e){}finally{clearTimeout(tm)}}return json(res,200,{terms:[]})}if(route==='/api/ai/chat'&&req.method==='POST')return await realAIChat(req,res,db,user,bgSave);if(route==='/api/ai/chat/stream'&&req.method==='POST')return await realAIChatStream(req,res,db,user,bgSave);
 if(route==='/api/items'&&req.method==='GET')return json(res,200,db.items.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(({claimed,...r})=>(user&&user.role==='guest'?(()=>{const{contactEmail,contactPhone,hasContact,...rest}=r;return rest})():r)));
 if(route==='/api/stats'&&req.method==='GET'){const shown=(db.activity||[]).filter(function(a){return visibleActivity(db,a)}),pts=require('./points');const row=function(a,name){return{id:a.id,user:name,action:a.action,detail:a.detail,date:a.date,points:a.userId?pts.pointsFor(db,a.userId):0,earned:/^returned an item$/i.test(String(a.action||''))?1:0}};return json(res,200,{total:db.items.length,lost:db.items.filter(x=>x.type==='lost').length,found:db.items.filter(x=>x.type==='found').length,resolved:db.items.filter(x=>x.status==='resolved').length,users:db.users.length,activity:(user&&user.role==='admin')?db.activity.slice(0,12).map(a=>row(a,a.user||'System')):shown.filter(a=>!/support|moderat|password|deleted/i.test(a.action)).slice(0,12).map(a=>row(a,'A member'))})}
 
@@ -248,7 +212,7 @@ if(url.pathname==='/guest.html'&&req.method==='GET'){
   if(!guestFromCookie(req,db)){res.setHeader('Set-Cookie',[setGuestCookie('',0),setGuestCookie('',0,LEGACY_GUEST_COOKIE)]);return guestRestriction(res,'Misafir oturumu yok veya süresi doldu. Yeni bir ilan için güvenlik masasındaki QR kodunu okutun.');}
  }catch(e){return json(res,503,{error:'Unable to open the security desk form.'})}
 }
-if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/chat/stream'||url.pathname==='/api/ai/transcribe'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
+if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/chat/stream'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
 if(req.method!=='GET')return json(res,405,{error:'Method not allowed'});let dp;try{dp=url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)}catch(_){return json(res,400,{error:'Bad request'})}
 const guestAssets=new Set(['/assets/favicon.svg','/css/style.css','/css/palettes.css','/js/theme-boot.js','/js/guest-post.js']);
 if(guestCookie(req)&&url.pathname!=='/guest.html'&&!guestAssets.has(dp)){
