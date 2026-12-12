@@ -34,6 +34,7 @@
   }
 
   function reload() {
+    if (window.__fiProfileReload) { try { window.__fiProfileReload(); return; } catch (e) {} }
     var done = function () {
       var page = localStorage.getItem('fi-page') || 'feedback';
       var nav = document.querySelector('#nav [data-page="' + page + '"]');
@@ -59,18 +60,19 @@
     if (!box) return;
     var isFb = kind === 'feedback';
     var message = '', subject = '', rating = 5;
+    var msgEl = box.querySelector('[data-own-msg]');
     if (isFb) {
-      var p = box.querySelector('p');
-      message = p ? p.textContent : '';
-      var stars = box.querySelector('.stars');
+      message = msgEl ? msgEl.textContent : (box.querySelector('p') ? box.querySelector('p').textContent : '');
+      var stars = box.querySelector('[data-own-stars]') || box.querySelector('.stars');
       rating = stars ? Math.max(1, Math.min(5, (stars.textContent.match(/\u2605/g) || []).length)) : 5;
     } else {
-      var s = box.querySelector('strong');
+      var s = box.querySelector('[data-own-subject]') || box.querySelector('strong');
       subject = s ? s.textContent : '';
-      var ps = box.querySelectorAll('p');
-      message = ps.length ? ps[0].textContent : '';
+      if (msgEl) message = msgEl.textContent;
+      else { var ps = box.querySelectorAll('p'); message = ps.length ? ps[0].textContent : ''; }
     }
     var root = document.getElementById('modalRoot');
+    if (!root) { root = document.createElement('div'); root.id = 'modalRoot'; document.body.appendChild(root); }
     root.innerHTML = '<div class="overlay" id="ownOverlay"><div class="modal fade">' +
       '<div class="modal-head"><h2>' + esc(isFb ? tx('Edit your feedback', 'Geri bildirimini d\u00fczenle') : tx('Edit your request', 'Talebi d\u00fczenle')) + '</h2>' +
       '<button type="button" data-close>\u2715</button></div>' +
