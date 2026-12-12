@@ -1,3 +1,13 @@
+/* Palette 1 (calm blue) is the site default. The p2/p3 classes stay available for previews. */
+:root{--bg:#0f141c;--side:#141b25;--panel:#18202b;--panel2:#1e2733;--border:#2a3441;--text:#e9eff7;--muted:#96a3b5;--aqua:#6ba3e0;--purple:#8296c0;--orange:#c99a72;--shadow:0 20px 50px #0004}
+body.light{--bg:#f6f8fb;--side:#ffffff;--panel:#ffffff;--panel2:#eef2f7;--border:#dde3ec;--text:#1b2534;--muted:#66748a;--aqua:#2f6fb5;--purple:#5b7fae;--orange:#b4743a;--shadow:0 18px 45px #1b253412}
+/* the hero keeps its photo scrim in both modes, so its text stays light */
+body.light .hero{color:#f4f7fc}
+body.light .hero h1{color:#ffffff}
+body.light .hero p{color:#dbe4f0}
+body.light .hero .btn.secondary{background:#ffffff1f;border-color:#ffffff40;color:#fff}
+body.light .btn.secondary{background:#00000008;border-color:#00000018;color:var(--text)}
+body.light .nav.active{background:linear-gradient(100deg,#2f6fb514,transparent)}
 /* Palette previews. Activated only by ?palette=p1l|p1d|p2l|p2d|p3l|p3d, so the live look is untouched. */
 html.pal-p1l body{--bg:#f6f8fb;--side:#ffffff;--panel:#ffffff;--panel2:#eef2f7;--border:#dde3ec;--text:#1b2534;--muted:#66748a;--aqua:#2f6fb5;--purple:#5b7fae;--orange:#b4743a;--shadow:0 18px 45px #1b253412}
 html.pal-p1d body{--bg:#0f141c;--side:#141b25;--panel:#18202b;--panel2:#1e2733;--border:#2a3441;--text:#e9eff7;--muted:#96a3b5;--aqua:#6ba3e0;--purple:#8296c0;--orange:#c99a72;--shadow:0 20px 50px #0004}
