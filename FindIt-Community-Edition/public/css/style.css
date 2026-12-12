@@ -129,3 +129,5 @@
 
 /* Security-desk guest session: only the post form exists. */
 body.guest-mode .topbar,body.guest-mode .chat-header,body.guest-mode footer,body.guest-mode .hero,body.guest-mode .stats,body.guest-mode .section-head,body.guest-mode .banner,body.guest-mode .review-grid,body.guest-mode .items-grid,body.guest-mode #nav,body.guest-mode .page-head nav,body.guest-mode .breadcrumbs{display:none!important}
+
+body.guest-mode .topbar a[href*="admin"],body.guest-mode #chatLauncher,body.guest-mode .chat-launcher,body.guest-mode #helperBtn,body.guest-mode .chat-fab{display:none!important}
