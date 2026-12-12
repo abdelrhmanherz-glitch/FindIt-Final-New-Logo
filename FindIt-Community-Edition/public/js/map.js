@@ -177,7 +177,7 @@
       var short = name.split(' \u00b7 ')[0];
       // Neighbouring places get their names nudged up or down so two labels never
       // sit on top of each other on a crowded block.
-      var dy = [0, -16, 16][state.places.indexOf(p) % 3];
+      var dy = [0, -24, 24][state.places.indexOf(p) % 3];
       var icon = window.L.divIcon({
         className: 'map-place-icon',
         html: '<span class="map-place-dot"></span><span class="map-place-name" style="top:' + (dy - 3) + 'px">' + esc(short) + '</span>',
