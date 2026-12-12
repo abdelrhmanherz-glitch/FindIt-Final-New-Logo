@@ -107,7 +107,8 @@
     var anyLost = spot.items.some(function (x) { return x.type === 'lost'; });
     var anyFound = spot.items.some(function (x) { return x.type === 'found'; });
     var colour = anyLost && anyFound ? '#a78bfa' : anyFound ? '#34d399' : '#f87171';
-    var photo = imageOf(spot.items[0]);
+    var withPhoto = spot.items.filter(function (x) { return imageOf(x); })[0];
+    var photo = imageOf(withPhoto);
     var size = zoom >= 18 ? 54 : zoom >= 17 ? 42 : 0;
     if (size && photo) {
       return window.L.divIcon({
