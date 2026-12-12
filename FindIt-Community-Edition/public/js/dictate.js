@@ -59,7 +59,8 @@
   // the server writes the words; phones keep the browser recogniser, which shows words
   // while he talks. 'mode' says which one this tap is using.
   var mode = '';
-  var stream = null, recorder = null, chunks = [], recTimer = null, srStarted = false, srTimer = null;
+  var stream = null, recorder = null, chunks = [], recTimer = null, srStarted = false, srTimer = null, srWords = null;
+  var desktopFirst = false;
 
   function desktop() {
     var ua = navigator.userAgent || '';
@@ -141,6 +142,7 @@
     committed = ''; interim = ''; processed = 0; heard = false;
     say('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say(t('failed')); return; }
+    desktopFirst = desktop();
     setState('starting');
     // Ask for the microphone first, before any recognition. On a first visit this is what
     // makes the browser show its permission prompt, and a refusal comes back here as a
@@ -149,9 +151,11 @@
       .then(function (st) {
         stream = st;
         if (state !== 'starting') { dropStream(); return; }
-        // Desktop: record and let the server write the words. Phone: the browser's own
-        // recogniser, which shows the words while he talks.
-        mode = (desktop() || !recognizer()) ? 'rec' : 'sr';
+        // The browser's own recogniser first, because it is free and needs no service:
+        // it shows the words while he talks. On a desktop that recogniser often dies
+        // without a word, so there a short silence hands the same microphone over to the
+        // recording path, and the server writes the words instead.
+        mode = recognizer() ? 'sr' : 'rec';
         if (mode === 'rec') record(); else listen();
       }, function (e) {
         setState('idle');
@@ -217,7 +221,17 @@
     if (window.fiToWav) window.fiToWav(blob).then(send, raw); else raw();
   }
 
-  // ---- the browser's own recogniser (phones): live words while he talks ----
+  // Hand the microphone we already hold from the browser's recogniser to the recorder.
+  function toRecorder() {
+    clearTimeout(srTimer);
+    clearTimeout(srWords);
+    try { if (rec) rec.abort(); } catch (e) { /* already over */ }
+    rec = null;
+    mode = 'rec';
+    if (stream) record(); else { setState('idle'); say(t('failed')); }
+  }
+
+  // ---- the browser's own recogniser: live words while he talks ----
   function listen() {
     var SR = recognizer();
     if (!SR) { record(); return; }
@@ -227,7 +241,18 @@
     rec.interimResults = true;
     rec.continuous = false;   // one utterance per session; onend starts the next, so Android's cumulative results cannot pile up
     rec.maxAlternatives = 1;
-    rec.onstart = function () { srStarted = true; clearTimeout(srTimer); };
+    rec.onstart = function () {
+      srStarted = true;
+      clearTimeout(srTimer);
+      // On a desktop the recogniser can sit there and never produce a word. If nothing
+      // is heard shortly after it starts listening, record instead with the same mic.
+      if (desktopFirst) {
+        clearTimeout(srWords);
+        srWords = setTimeout(function () {
+          if (mode === 'sr' && state === 'rec' && !heard) toRecorder();
+        }, 4500);
+      }
+    };
     rec.onresult = function (ev) {
       var res = ev.results, n = res.length;
       // Commit each newly final result exactly once, then show only the newest
@@ -254,9 +279,7 @@
       if (code === 'network' || code === 'language-not-supported') {
         // The browser cannot reach its speech service. Record instead and let the server
         // write the words, with the microphone we already hold.
-        rec = null;
-        mode = 'rec';
-        if (stream) { record(); } else { setState('idle'); say(t('net')); }
+        toRecorder();
         return;
       }
       rec = null; setState('idle'); dropStream(); say(t('failed'));
@@ -267,11 +290,9 @@
       commit(interim);
       interim = ''; processed = 0;
       if (state === 'rec') {
-        if (!srStarted) {
-          // It ended before it ever started listening: use the recording path instead.
-          rec = null;
-          mode = 'rec';
-          if (stream) record(); else { setState('idle'); say(t('failed')); }
+        if (!srStarted || (desktopFirst && !heard)) {
+          // It ended without ever listening, or without a single word: record instead.
+          toRecorder();
           return;
         }
         rec.lang = langTag();
@@ -290,11 +311,7 @@
     // No onstart at all means this browser will not listen: record instead.
     clearTimeout(srTimer);
     srTimer = setTimeout(function () {
-      if (state === 'rec' && mode === 'sr' && !srStarted) {
-        try { rec && rec.abort(); } catch (e) { /* already over */ }
-        rec = null; mode = 'rec';
-        if (stream) record(); else { setState('idle'); say(t('failed')); }
-      }
+      if (state === 'rec' && mode === 'sr' && !srStarted) toRecorder();
     }, 3500);
   }
 
