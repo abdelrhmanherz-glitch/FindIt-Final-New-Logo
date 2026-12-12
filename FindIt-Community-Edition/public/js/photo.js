@@ -94,8 +94,8 @@ function addInput(){
  var tip=form.querySelector('.form-tip');
  var lang=function(){return (localStorage.getItem('fi-lang')||'en')==='tr'?'tr':'en'};
  var TXT={
-  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.',geo:'Location taken from the photo',geoAt:'Location taken from the photo: '},
-  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.',geo:'Konum fotoğraftan alındı',geoAt:'Konum fotoğraftan alındı: '}
+  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.',geo:'Suggested from your photo. Please confirm it, or change it above.',geoAt:'Suggested from your photo: '},
+  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.',geo:'Fotoğraftan öneri. Lütfen onayla ya da yukarıdan değiştir.',geoAt:'Fotoğraftan öneri: '}
  };
  var box=document.createElement('div');
  box.id='photoBox';box.className='form-group';box.style.margin='12px 0';
@@ -131,7 +131,7 @@ function addInput(){
    }
    if(geoNote){
     var nm=place?((localStorage.getItem('fi-lang')||'en')==='tr'?place.tr:place.en):'';
-    geoNote.textContent=nm?TXT[lang()].geoAt+nm:TXT[lang()].geo;
+    geoNote.textContent=nm?(TXT[lang()].geoAt+nm+' — '+TXT[lang()].geo):TXT[lang()].geo;
     geoNote.style.display='block';
    }
   }
