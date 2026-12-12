@@ -9,9 +9,8 @@ const PLACES = [
   { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.5702674, lng: 34.9822625 },
   { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.5731584, lng: 34.9845886 },
   { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
-  { id: 'kampus', en: 'North Campus · library and canteen', tr: 'Kuzey Yerleşkesi · kütüphane ve yemekhane', area: 'north', lat: 40.570898, lng: 34.981061 },
+  { id: 'kampus', en: 'Hitit University · North Campus', tr: 'Hitit Üniversitesi · Kuzey Yerleşkesi', area: 'north', lat: 40.570898, lng: 34.981061 },
   // Ulukavak campus
-  { id: 'rektorluk', en: 'Rectorate', tr: 'Rektörlük', area: 'ulukavak', lat: 40.5663774, lng: 34.9333354 },
   { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.5667847, lng: 34.9331085 },
   { id: 'fenedebiyat', en: 'Arts & Sciences Faculty', tr: 'Fen-Edebiyat Fakültesi', area: 'ulukavak', lat: 40.5667827, lng: 34.9335384 },
   // City buildings
@@ -35,7 +34,7 @@ const CAMPUS = [
 // Old reports carry a written place. These are the words that identify one.
 const ALIASES = [
   { id: 'muhendislik', words: ['mühendislik', 'muhendislik', 'engineering', 'computer lab', 'bilgisayar'] },
-  { id: 'kampus', words: ['kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'cafeteria', 'bus stop', 'kavşak', 'kavsak', 'auditorium', 'parking', 'otopark'] },
+  { id: 'kampus', words: ['kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'cafeteria', 'bus stop', 'kavşak', 'kavsak', 'rektörlük', 'rektorluk', 'rectorate', 'auditorium', 'parking', 'otopark'] },
   { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
   { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
   { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
@@ -44,8 +43,7 @@ const ALIASES = [
   { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar', 'fine arts', 'arts building'] },
   { id: 'myo', words: ['meslek yüksekokulu', 'vocational'] },
   { id: 'iibf', words: ['iktisadi', 'iibf', 'economics'] },
-  { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi', 'hastane', 'hospital'] },
-  { id: 'rektorluk', words: ['rektörlük', 'rektorluk', 'rectorate'] }
+  { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi', 'hastane', 'hospital'] }
 ];
 
 const byId = new Map(PLACES.map(p => [p.id, p]));
@@ -149,6 +147,13 @@ function migrate(db) {
       it.lng = 34.981061;
       n++;
       continue;
+    }
+    // A place id that no longer exists is re-read from the written place, so a pin
+    // never points at something the list has dropped.
+    if (it.building && !get(it.building)) {
+      const again = guess(it.location);
+      if (again) { it.building = again; }
+      else if (!(it.lat && it.lng && insideCampus(it.lat, it.lng))) { delete it.building; delete it.lat; delete it.lng; delete it.geo; n++; continue; }
     }
     if (it.lat && it.lng) continue;
     const id = it.building || guess(it.location);
