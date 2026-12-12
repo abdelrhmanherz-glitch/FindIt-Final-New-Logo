@@ -127,6 +127,19 @@
     });
   }
 
+  // Spread nearby pins by a fixed distance on the ground, never in screen pixels:
+  // the offset is in metres, so it shrinks and grows with the map and the pin stays
+  // over the same ground. A pin that belongs alone to a point is not moved at all.
+  function fanPoint(lat, lng, i, n) {
+    if (!n || n < 2) return [lat, lng];
+    var step = 7;                                   // metres between neighbouring pins
+    var r = step * 0.5 + step * Math.sqrt(i);       // spiral, so pins never stack
+    var ang = i * 2.399;
+    var dLat = (r * Math.sin(ang)) / 111320;
+    var dLng = (r * Math.cos(ang)) / (111320 * Math.cos(lat * Math.PI / 180));
+    return [lat + dLat, lng + dLng];
+  }
+
   function placeLine(x) {
     var L = t();
     var place = placeName(x.building) || x.location || '';
@@ -276,19 +289,15 @@
       spots().forEach(function (spot) {
         var withPhoto = spot.items.filter(function (x) { return imageOf(x); });
         var rest = spot.items.filter(function (x) { return !imageOf(x); });
-        var shown = withPhoto.slice(0, 12);
+        var shown = withPhoto.slice(0, 12).sort(function (a, b) { return String(a.id) < String(b.id) ? -1 : 1; });
         var n = shown.length;
         var size = n > 6 ? 38 : n > 1 ? 44 : 50;
         shown.forEach(function (x, i) {
-          var ll = [Number(x.lat), Number(x.lng)];
-          if (n > 1) {
-            // Spread the pins in a spiral measured in screen pixels, so they stay
-            // evenly spaced however far the map is zoomed in.
-            var base = state.map.project(ll, zoom);
-            var r = size * 0.75 + size * 0.95 * Math.sqrt(i);
-            var ang = i * 2.399;
-            ll = state.map.unproject(base.add([Math.cos(ang) * r, Math.sin(ang) * r]), zoom);
-          }
+          // A pin keeps its own report's coordinate, always. Where reports share or
+          // nearly share a point they are nudged apart by a fixed distance on the
+          // ground (metres, not screen pixels), so a pin sits over the same patch of
+          // ground at every zoom level instead of sliding as the map zooms.
+          var ll = fanPoint(Number(x.lat), Number(x.lng), i, n);
           var one = { items: [x], building: x.building || '', geo: x.geo === true };
           var m = window.L.marker(ll, { icon: pinIcon(one, zoom, size), title: x.title }).addTo(state.markers);
           state.byId[x.id] = m;
