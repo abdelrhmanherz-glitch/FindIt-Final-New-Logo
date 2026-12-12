@@ -50,6 +50,31 @@ async function realAIChat(req,res,db,user,bgSave){
   if(!aiGate())return json(res,429,{error:'The AI is very busy right now. Please try again in a few minutes.'});
   aiActive++;try{return await realAIChatInner(req,res,db,user,bgSave)}finally{aiActive--}
 }
+// The same chat turn as realAIChat, but the answer is sent as it is written so the
+// person reads the first words instead of waiting for the last one.
+async function realAIChatStream(req,res,db,user,bgSave){
+  const ip=auth.clientIp(req),now=Date.now();
+  const record=chatLimits.get(ip)||{count:0,reset:now+600000};
+  if(now>record.reset){record.count=0;record.reset=now+600000}
+  if(++record.count>12){chatLimits.set(ip,record);return json(res,429,{error:'Chat limit reached. Please try again in a few minutes.'})}
+  chatLimits.set(ip,record);
+  if(!process.env.GEMINI_API_KEY)return json(res,503,{error:'AI is not configured. Set GEMINI_API_KEY in the server environment.'});
+  if(!aiGate())return json(res,429,{error:'The AI is very busy right now. Please try again in a few minutes.'});
+  const b=await body(req);
+  const message=String(b.message||'').trim();
+  if(!message||message.length>500)return json(res,400,{error:'Message must be 1\u2013500 characters.'});
+  res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no','Content-Encoding':'identity'});
+  const send=function(o){try{res.write('data: '+JSON.stringify(o)+'\n\n')}catch(e){}};
+  let out=null;
+  aiActive++;
+  try{
+    out=await require('./agent').answerStream(db,{crypto,save,activity,bgSave},user,{message,history:b.history,lang:b.lang},function(d){send({delta:d})},function(){send({reset:true})});
+    lastAiError=null;
+  }catch(e){lastAiError=String(e&&e.message||e)}
+  finally{aiActive--}
+  send({reply:(out&&out.reply)||'The assistant could not answer just now. Please try again.',listings:(out&&out.listings)||[],created:(out&&out.created)||null,done:true});
+  try{res.end()}catch(e){}
+}
 async function realAIChatInner(req,res,db,user,bgSave){
   const key=process.env.GEMINI_API_KEY;
   if(!key)return json(res,503,{error:'AI is not configured. Set GEMINI_API_KEY in the server environment.'});
@@ -79,7 +104,7 @@ if(await require('./voice')(route,req,res,db,{json,body,save,bgSave,crypto,user,
 if(route==='/api/health'&&req.method==='GET'){const sh=storeHealth();return json(res,200,{ok:sh.ok!==false,storage:sh.mode,storageOk:sh.ok,time:new Date().toISOString()})}
 if(route==='/api/ready'&&req.method==='GET'){const sh=storeHealth();return json(res,sh.ok!==false?200:503,{ready:sh.ok!==false,storage:sh.mode})}
 if(route==='/api/ai/status'&&req.method==='GET')return json(res,200,{configured:Boolean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fallback:process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',lastError:lastAiError});
-if(route==='/api/ai/translate'&&req.method==='POST'){const key=process.env.GEMINI_API_KEY;const b=await body(req),q=String(b.q||'').trim().slice(0,80);if(!key||q.length<2)return json(res,200,{terms:[]});const L=globalThis.__tqL||(globalThis.__tqL=new Map()),ip=auth.clientIp(req),now=Date.now(),rc=L.get(ip)||{c:0,r:now+600000};if(now>rc.r){rc.c=0;rc.r=now+600000}rc.c++;L.set(ip,rc);if(rc.c>30)return json(res,200,{terms:[]});if(!aiGate())return json(res,200,{terms:[]});const payload=JSON.stringify({contents:[{role:'user',parts:[{text:'Translate this lost-and-found item search into English, Turkish and Arabic. Reply ONLY with a JSON array of up to 3 short strings, one per language, skipping the language of the query. Search: '+JSON.stringify(q)}]}],generationConfig:{maxOutputTokens:400,responseMimeType:'application/json'}});const pm=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fm=process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',plan=[pm,pm,fm];for(let i=0;i<plan.length;i++){if(i>0)await new Promise(r=>setTimeout(r,600));const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);try{const rs=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+plan[i]+':generateContent',{method:'POST',signal:ac.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:payload});const rj=await rs.json().catch(()=>({}));if(!rs.ok){if([400,401,403].includes(rs.status))break;continue};const tx=(rj.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');const arr=JSON.parse(tx);if(Array.isArray(arr)){const terms=arr.filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim().slice(0,60)).slice(0,6);return json(res,200,{terms})}}catch(e){}finally{clearTimeout(tm)}}return json(res,200,{terms:[]})}if(route==='/api/ai/chat'&&req.method==='POST')return await realAIChat(req,res,db,user,bgSave);
+if(route==='/api/ai/translate'&&req.method==='POST'){const key=process.env.GEMINI_API_KEY;const b=await body(req),q=String(b.q||'').trim().slice(0,80);if(!key||q.length<2)return json(res,200,{terms:[]});const L=globalThis.__tqL||(globalThis.__tqL=new Map()),ip=auth.clientIp(req),now=Date.now(),rc=L.get(ip)||{c:0,r:now+600000};if(now>rc.r){rc.c=0;rc.r=now+600000}rc.c++;L.set(ip,rc);if(rc.c>30)return json(res,200,{terms:[]});if(!aiGate())return json(res,200,{terms:[]});const payload=JSON.stringify({contents:[{role:'user',parts:[{text:'Translate this lost-and-found item search into English, Turkish and Arabic. Reply ONLY with a JSON array of up to 3 short strings, one per language, skipping the language of the query. Search: '+JSON.stringify(q)}]}],generationConfig:{maxOutputTokens:400,responseMimeType:'application/json'}});const pm=process.env.GEMINI_MODEL||'gemini-3.1-flash-lite',fm=process.env.GEMINI_FALLBACK_MODEL||'gemini-3.5-flash-lite',plan=[pm,pm,fm];for(let i=0;i<plan.length;i++){if(i>0)await new Promise(r=>setTimeout(r,600));const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);try{const rs=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+plan[i]+':generateContent',{method:'POST',signal:ac.signal,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:payload});const rj=await rs.json().catch(()=>({}));if(!rs.ok){if([400,401,403].includes(rs.status))break;continue};const tx=(rj.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');const arr=JSON.parse(tx);if(Array.isArray(arr)){const terms=arr.filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim().slice(0,60)).slice(0,6);return json(res,200,{terms})}}catch(e){}finally{clearTimeout(tm)}}return json(res,200,{terms:[]})}if(route==='/api/ai/chat'&&req.method==='POST')return await realAIChat(req,res,db,user,bgSave);if(route==='/api/ai/chat/stream'&&req.method==='POST')return await realAIChatStream(req,res,db,user,bgSave);
 if(route==='/api/items'&&req.method==='GET')return json(res,200,db.items.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(({claimed,...r})=>(user&&user.role==='guest'?(()=>{const{contactEmail,contactPhone,hasContact,...rest}=r;return rest})():r)));
 if(route==='/api/stats'&&req.method==='GET'){const shown=(db.activity||[]).filter(function(a){return visibleActivity(db,a)}),pts=require('./points');const row=function(a,name){return{id:a.id,user:name,action:a.action,detail:a.detail,date:a.date,points:a.userId?pts.pointsFor(db,a.userId):0,earned:/^returned an item$/i.test(String(a.action||''))?1:0}};return json(res,200,{total:db.items.length,lost:db.items.filter(x=>x.type==='lost').length,found:db.items.filter(x=>x.type==='found').length,resolved:db.items.filter(x=>x.status==='resolved').length,users:db.users.length,activity:(user&&user.role==='admin')?db.activity.slice(0,12).map(a=>row(a,a.user||'System')):shown.filter(a=>!/support|moderat|password|deleted/i.test(a.action)).slice(0,12).map(a=>row(a,'A member'))})}
 
@@ -187,7 +212,7 @@ if(url.pathname==='/guest.html'&&req.method==='GET'){
   if(!guestFromCookie(req,db)){res.setHeader('Set-Cookie',[setGuestCookie('',0),setGuestCookie('',0,LEGACY_GUEST_COOKIE)]);return guestRestriction(res,'Misafir oturumu yok veya süresi doldu. Yeni bir ilan için güvenlik masasındaki QR kodunu okutun.');}
  }catch(e){return json(res,503,{error:'Unable to open the security desk form.'})}
 }
-if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
+if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/chat/stream'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
 if(req.method!=='GET')return json(res,405,{error:'Method not allowed'});let dp;try{dp=url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)}catch(_){return json(res,400,{error:'Bad request'})}
 const guestAssets=new Set(['/assets/favicon.svg','/css/style.css','/css/palettes.css','/js/theme-boot.js','/js/guest-post.js']);
 if(guestCookie(req)&&url.pathname!=='/guest.html'&&!guestAssets.has(dp)){
