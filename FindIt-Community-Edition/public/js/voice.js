@@ -369,6 +369,16 @@
     return TEXT[saved] ? saved : 'en';
   }
 
+  // The language he last picked in the panel header (dictate.js keeps it). A
+  // confirmation of a page move has to come back in that language, the same way the
+  // chat answers do, whatever language the sentence itself is written in.
+  function pickedLang() {
+    var l = '';
+    try { l = (window.fiPickedLang && window.fiPickedLang()) || ''; } catch (e) { l = ''; }
+    if (!l) l = localStorage.getItem('fi-voice-lang') || '';
+    return TEXT[l] ? l : siteLang();
+  }
+
   // The answer follows the language he typed or spoke. The panel's own language
   // is only the fallback when the sentence itself gives no clue.
   var answerLang = null;
@@ -795,11 +805,16 @@
   async function uploadAudio(blob, myTurn) {
     if (!blob || !blob.size) { show('', '', t().nothing); return; }
     show(t().transcribing, '', t().thinking);
-    var base64;
+    var base64, mime = blob.type || 'audio/webm';
     try {
-      base64 = await blobToBase64(blob);
+      if (window.fiToWav) {
+        var wav = await window.fiToWav(blob);
+        base64 = wav.data; mime = wav.mime;
+      } else {
+        base64 = await blobToBase64(blob);
+      }
     } catch (e) {
-      return answer(t().offline);
+      try { base64 = await blobToBase64(blob); mime = blob.type || 'audio/webm'; } catch (err) { return answer(t().offline); }
     }
     var response;
     var reply;
@@ -807,7 +822,7 @@
       response = await fetch('/api/ai/voice/audio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio: base64, mime: blob.type || 'audio/webm', lang: LANG })
+        body: JSON.stringify({ audio: base64, mime: mime, lang: pickedLang() })
       });
       reply = await response.json();
     } catch (e) {
@@ -2165,7 +2180,7 @@
   window.fiLocalCommand = function (text) {
     var local = localCommand(text);
     if (!local) return false;
-    answerLang = detectLang(text) || LANG;
+    answerLang = pickedLang();
     Promise.resolve(execute(local.action, local.params || {})).catch(function () { /* answered below */ })
       .then(function () { answerLang = null; });
     return true;
@@ -2176,7 +2191,7 @@
       resp = await fetch('/api/ai/voice/stream', {
         method: 'POST', signal: signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: text, lang: LANG })
+        body: JSON.stringify({ text: text, lang: pickedLang() })
       });
     } catch (e) { return false; }
     if (!resp || !resp.ok || !resp.body || !resp.body.getReader) return false;
@@ -2196,7 +2211,7 @@
       }
     } catch (e) { return false; }
     if (!final || !final.action || final.action === 'unknown' || final.action === 'clarify') return false;
-    answerLang = detectLang(text) || LANG;
+    answerLang = pickedLang();
     try { await execute(final.action, final.params || {}); } catch (e) { /* the page still moved */ }
     answerLang = null;
     return true;
