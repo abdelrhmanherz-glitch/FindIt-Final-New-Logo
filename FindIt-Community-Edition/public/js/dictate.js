@@ -109,6 +109,10 @@
       var code = (ev && ev.error) || 'unknown';
       if (code === 'aborted') return;
       if (code === 'no-speech' && state === 'rec') return;
+      // Any other error ends the session: show the code and go back to idle so the
+      // button never sits on Recording with nothing listening.
+      var wasRec = state === 'rec';
+      if (wasRec) { state = 'idle'; setState('idle'); rec = null; }
       say(code + ' - ' + browserName() + (code === 'not-allowed' || code === 'service-not-allowed'
         ? (isTr() ? ' - mikrofon iznini bu site icin ac' : ' - allow the microphone for this site')
         : ''));
