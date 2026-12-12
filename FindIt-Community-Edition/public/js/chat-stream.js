@@ -4,7 +4,26 @@
 (function () {
   'use strict';
 
-  function siteLang() { return localStorage.getItem('fi-lang') || 'en'; }
+  function siteLang() {
+    if (window.fiPickedLang) return window.fiPickedLang();
+    var l = localStorage.getItem('fi-voice-lang') || localStorage.getItem('fi-lang') || 'en';
+    return (l === 'tr' || l === 'ar') ? l : 'en';
+  }
+  var NUDGE = { tr: '\n(L\u00fctfen T\u00fcrk\u00e7e yan\u0131tla.)', ar: '\n(\u0623\u062c\u0628 \u0628\u0627\u0644\u0644\u063a\u0629 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0641\u0642\u0637.)', en: '\n(Please answer in English.)' };
+  var TAG = { tr: 'tr-TR', ar: 'ar-EG', en: 'en-US' };
+  function speakReply(text) {
+    try {
+      if (localStorage.getItem('fi-voice-mute') === '1' || !window.speechSynthesis || !text) return;
+      var lg = siteLang();
+      var u = new SpeechSynthesisUtterance(text.slice(0, 400));
+      u.lang = TAG[lg] || 'en-US';
+      var vs = window.speechSynthesis.getVoices() || [];
+      var v = vs.filter(function (x) { return (x.lang || '').toLowerCase().indexOf(lg) === 0; })[0];
+      if (v) u.voice = v;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* no voice available */ }
+  }
   function isTr() { return siteLang() === 'tr'; }
   var hist = [];
 
@@ -31,7 +50,7 @@
 
   function send(message, bubble) {
     var body = {
-      message: message + (isTr() ? '\n(L\u00fctfen T\u00fcrk\u00e7e yan\u0131tla.)' : ''),
+      message: message + (NUDGE[siteLang()] || ''),
       history: hist,
       lang: siteLang()
     };
@@ -41,6 +60,7 @@
     function finish(reply, data) {
       bubble.textContent = reply;
       if (data && window.fiAgentRender) { try { window.fiAgentRender(bubble, data); } catch (e) { /* nothing to add */ } }
+      speakReply(reply);
       hist.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
       scroll();
     }
