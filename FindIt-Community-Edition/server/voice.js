@@ -419,8 +419,6 @@ async function runCommand(key, text, lang) {
 // the recorded audio here instead. Gemini reads it and we run the same command pipeline.
 async function transcribe(key, base64, mime, lang) {
  // A transcript is one short line, so thinking is off and the token budget is small.
- // Several attempts run at once and the first clear transcript wins: one slow request
- // can no longer hold the whole answer back, which is what made this take ten seconds.
  const models = [
  process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
  process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite'
@@ -437,13 +435,10 @@ async function transcribe(key, base64, mime, lang) {
  const contents = [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }];
  const fast = { maxOutputTokens: 64, temperature: 0, thinkingConfig: { thinkingBudget: 0 } };
 
- function ask(model, config) {
+ function ask(model, config, ms) {
  return (async function () {
  const controller = new AbortController();
- // A short clip usually comes back in three or four seconds, but the first model is
- // sometimes slower than that; five seconds turned a good recording into an empty
- // answer. Nine leaves room without making a real failure wait long.
- const timer = setTimeout(function () { controller.abort(); }, 9000);
+ const timer = setTimeout(function () { controller.abort(); }, ms || 5000);
  try {
  const response = await fetch(
  'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
@@ -469,22 +464,18 @@ async function transcribe(key, base64, mime, lang) {
  })();
  }
 
- const attempts = [ask(models[0], fast), ask(models[1], fast)];
- return await new Promise(function (resolve) {
- let done = false;
- let left = attempts.length;
- attempts.forEach(function (p) {
- p.then(function (said) {
- if (done) return;
- if (said) { done = true; resolve(said); return; }
- left--;
- if (!left) { done = true; resolve(''); }
- }).catch(function () {
- left--;
- if (!left && !done) { done = true; resolve(''); }
- });
- });
- });
+ // One model at a time, short wait each: running both at once made a slow answer look
+ // like a failed one, and it hid which model was actually answering. The model that
+ // answered is written to the console so the next failure can be read off the logs.
+ let said = '';
+ let used = '';
+ for (let i = 0; i < models.length && !said; i++) {
+ said = await ask(models[i], fast, 5000);
+ if (said) used = models[i];
+ }
+ if (!said) console.error('transcribe: no model answered in 5s each: ' + models.join(', '));
+ else if (used !== models[0]) console.log('transcribe: answered by fallback model ' + used);
+ return said;
 }
 
 // One model does the whole job: it hears the recording and picks the command from the
