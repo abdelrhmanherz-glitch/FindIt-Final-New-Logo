@@ -139,6 +139,25 @@
     state.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
   }
 
+  // The page opens on the north campus, where the reports cluster, instead of on
+  // the whole city. Akkent and the hospital stay reachable by the place filter and
+  // by zooming out.
+  function initialView() {
+    if (!state.map || !window.L) return;
+    var rows = filtered();
+    if (!rows.length) return;
+    var north = state.places.filter(function (p) { return p.area === 'north'; }).map(function (p) { return p.id; });
+    var here = rows.filter(function (x) {
+      if (north.indexOf(x.building) !== -1) return true;
+      return x.geo === true && x.lat >= 40.5650 && x.lat <= 40.5765 && x.lng >= 34.9740 && x.lng <= 34.9910;
+    });
+    var use = here.length ? here : rows;
+    if (use.length === 1) { state.map.setView([use[0].lat, use[0].lng], 16); return; }
+    state.map.fitBounds(window.L.latLngBounds(use.map(function (x) { return [x.lat, x.lng]; })), { padding: [36, 36], maxZoom: 16 });
+  }
+
+  function refit() { if (state.place) fitToPins(); else initialView(); }
+
   function draw() {
     var L = t();
     var rows = filtered();
@@ -183,8 +202,8 @@
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(state.map);
     draw();
-    fitToPins();
-    setTimeout(function () { if (state.map) { state.map.invalidateSize(); fitToPins(); } }, 250);
+    initialView();
+    setTimeout(function () { if (state.map) { state.map.invalidateSize(); initialView(); } }, 250);
   }
 
   function wire() {
@@ -193,11 +212,11 @@
       b.addEventListener('click', function () {
         state.type = b.getAttribute('data-mtype');
         Array.prototype.forEach.call(chips, function (o) { o.classList.toggle('active', o === b); });
-        draw(); fitToPins();
+        draw(); refit();
       });
     });
     var place = document.getElementById('mapPlace');
-    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); fitToPins(); });
+    if (place) place.addEventListener('change', function () { state.place = place.value; draw(); refit(); });
     var cat = document.getElementById('mapCat');
     if (cat) cat.addEventListener('change', function () { state.category = cat.value; draw(); });
     var list = document.getElementById('mapList');
