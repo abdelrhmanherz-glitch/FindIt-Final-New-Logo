@@ -225,7 +225,7 @@
   function toRecorder() {
     clearTimeout(srTimer);
     clearTimeout(srWords);
-    try { if (rec) rec.abort(); } catch (e) { /* already over */ }
+    try { if (rec) { rec.onend = null; rec.onerror = null; rec.abort(); } } catch (e) { /* already over */ }
     rec = null;
     mode = 'rec';
     if (stream) record(); else { setState('idle'); say(t('failed')); }
@@ -337,7 +337,7 @@
   }
 
   function finish() {
-    if (state === 'idle') return;
+    if (state === 'idle' || mode === 'rec') return;   // the recorder uploads by itself
     clearTimeout(srTimer);
     commit(interim);
     interim = '';
