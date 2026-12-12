@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b1020">
+<title>Güvenlik masası girişi · FindIt</title>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.55 'DM Sans',system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;padding:24px}
+  .card{max-width:460px;width:100%;background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:30px;box-shadow:var(--shadow);text-align:center}
+  .card img{width:46px;height:46px;margin-bottom:10px}
+  h1{font-size:22px;margin:0 0 8px}
+  p{color:var(--muted);margin:0 0 16px}
+  .spin{width:26px;height:26px;border:3px solid var(--border);border-top-color:var(--aqua);border-radius:50%;margin:14px auto 0;animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .bad{color:#ff8a8a}
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="/assets/logo.svg" alt="">
+  <h1>Güvenlik masası girişi</h1>
+  <p id="gMsg">Giriş yapılıyor…</p>
+  <div class="spin" id="gSpin"></div>
+</div>
+<script src="/js/guest.js"></script>
+</body>
+</html>
