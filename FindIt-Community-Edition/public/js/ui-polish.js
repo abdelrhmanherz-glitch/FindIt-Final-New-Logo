@@ -288,7 +288,9 @@
   }
 
   function watermark() {
-    var home = !!document.querySelector('.hero');
+    var page = 'home';
+    try { page = localStorage.getItem('fi-page') || 'home'; } catch (e) { page = 'home'; }
+    var home = page === 'home' && !!document.querySelector('#content .hero');
     var wm = document.querySelector('.fi-wm');
     if (!home) { if (wm) wm.remove(); return; }
     if (!wm) { wm = document.createElement('div'); wm.className = 'fi-wm'; wm.setAttribute('aria-hidden', 'true'); document.body.appendChild(wm); }
