@@ -1,27 +1,30 @@
 // public/js/map.js : the campus map page.
-// Every report that names one of the Hitit University places carries the place's
-// coordinates, so the map shows where things were actually lost or found. The
-// filters drive the map and the list together, and tapping a row moves the map to
-// that report. Leaflet is served from this site (the CSP allows same-origin
-// scripts only) and the tiles come from OpenStreetMap.
+// Every report carries the coordinates of a real Hitit University place, or the
+// exact spot a photo was taken at. Reports that share a spot are grouped into one
+// pin with a count, and tapping it shows the item's photo, its title and its
+// place. Leaflet is served from this site (the CSP allows same-origin scripts
+// only) and the tiles come from OpenStreetMap, the sharpest free layer there is
+// for these buildings.
 (function () {
   'use strict';
   var TXT = {
     en: {
       eyebrow: 'CAMPUS MAP', title: 'Where things were lost and found',
-      lead: 'Real Hitit University places. Tap a report to see it on the map.',
+      lead: 'Real Hitit University places. Tap a pin to see the item and its photo.',
       all: 'All', lost: 'Lost', found: 'Found', anyPlace: 'Every place', anyCategory: 'Every category',
       empty: 'No report with a place yet. Add one and it appears here.',
       count: function (n) { return n + (n === 1 ? ' report on the map' : ' reports on the map'); },
-      floor: 'Floor', room: 'Room', open: 'Open'
+      floor: 'Floor', room: 'Room', open: 'Open', photoSpot: 'Taken at this spot',
+      reports: function (n) { return n + ' reports here'; }
     },
     tr: {
       eyebrow: 'KAMPÜS HARİTASI', title: 'Eşyaların kaybolduğu ve bulunduğu yerler',
-      lead: 'Gerçek Hitit Üniversitesi yerleri. Bir ilana dokun, haritada gör.',
+      lead: 'Gerçek Hitit Üniversitesi yerleri. Bir iğneye dokun, eşyayı ve fotoğrafını gör.',
       all: 'Tümü', lost: 'Kayıp', found: 'Bulunan', anyPlace: 'Tüm yerler', anyCategory: 'Tüm kategoriler',
       empty: 'Henüz yeri olan ilan yok. Bir tane ekle, burada görünsün.',
       count: function (n) { return 'Haritada ' + n + ' ilan'; },
-      floor: 'Kat', room: 'Oda', open: 'Aç'
+      floor: 'Kat', room: 'Oda', open: 'Aç', photoSpot: 'Fotoğrafın çekildiği yer',
+      reports: function (n) { return 'Burada ' + n + ' ilan'; }
     }
   };
   function lang() { return (localStorage.getItem('fi-lang') || 'en') === 'tr' ? 'tr' : 'en'; }
@@ -73,17 +76,58 @@
     });
   }
 
-  function pinIcon(type) {
-    var colour = type === 'found' ? '#34d399' : '#f87171';
+  // One pin per spot: a building holds every report filed there, and a report made
+  // from a photo taken on campus sits at its own exact point.
+  function spots() {
+    var out = [], index = {};
+    filtered().forEach(function (x) {
+      var key = x.geo === true ? 'p:' + x.id : 'b:' + (x.building || x.lat + ',' + x.lng);
+      if (!index[key]) {
+        index[key] = { key: key, lat: Number(x.lat), lng: Number(x.lng), items: [], building: x.building || '', geo: x.geo === true };
+        out.push(index[key]);
+      }
+      index[key].items.push(x);
+    });
+    return out;
+  }
+
+  function pinIcon(spot) {
+    var n = spot.items.length;
+    var anyLost = spot.items.some(function (x) { return x.type === 'lost'; });
+    var anyFound = spot.items.some(function (x) { return x.type === 'found'; });
+    var colour = anyLost && anyFound ? '#a78bfa' : anyFound ? '#34d399' : '#f87171';
+    var size = n > 1 ? 28 : 20;
     return window.L.divIcon({
       className: 'map-pin',
-      html: '<span style="display:block;width:18px;height:18px;border-radius:50%;background:' + colour + ';border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)"></span>',
-      iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -10]
+      html: '<span class="map-pin-dot" style="width:' + size + 'px;height:' + size + 'px;background:' + colour + '">' + (n > 1 ? n : '') + '</span>',
+      iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2 - 2]
     });
   }
 
-  // Frame the reports themselves, so the buildings are readable at a glance.
-  // A single report keeps a close zoom; the whole city is one zoom-out away.
+  function placeLine(x) {
+    var L = t();
+    var place = placeName(x.building) || x.location || '';
+    var extra = [x.floor ? L.floor + ' ' + x.floor : '', x.room ? L.room + ' ' + x.room : ''].filter(Boolean).join(' \u00b7 ');
+    return { place: place, extra: extra };
+  }
+
+  function popupHtml(spot) {
+    var L = t();
+    var head = placeName(spot.building) || (spot.geo ? L.photoSpot : '');
+    var rows = spot.items.map(function (x) {
+      var line = placeLine(x);
+      var photo = typeof x.image === 'string' && x.image.indexOf('data:image/') === 0
+        ? '<img class="map-popup-photo" src="' + esc(x.image) + '" alt="">'
+        : '<span class="map-popup-noimg">\u2727</span>';
+      var bits = [line.place, line.extra, x.date || ''].filter(Boolean).join(' \u00b7 ');
+      return '<div class="map-popup-row">' + photo +
+        '<div class="map-popup-text"><strong>' + esc(x.title) + '</strong><small>' + esc(bits) + '</small></div></div>';
+    }).join('');
+    return '<div class="map-popup">' +
+      (head ? '<div class="map-popup-head">' + esc(head) + (spot.items.length > 1 ? '<span>' + esc(L.reports(spot.items.length)) + '</span>' : '') + '</div>' : '') +
+      rows + '</div>';
+  }
+
   function fitToPins() {
     if (!state.map || !window.L) return;
     var rows = filtered();
@@ -101,12 +145,15 @@
     var list = document.getElementById('mapList');
     if (list) {
       list.innerHTML = rows.length ? rows.map(function (x) {
-        var place = placeName(x.building) || x.location;
-        var extra = [x.floor ? L.floor + ' ' + x.floor : '', x.room ? L.room + ' ' + x.room : ''].filter(Boolean).join(' \u00b7 ');
+        var line = placeLine(x);
+        var extra = [line.extra, x.date || ''].filter(Boolean).join(' \u00b7 ');
+        var thumb = typeof x.image === 'string' && x.image.indexOf('data:image/') === 0
+          ? '<img class="map-row-thumb" src="' + esc(x.image) + '" alt="">'
+          : '<span class="map-dot ' + esc(x.type) + '"></span>';
         return '<button type="button" class="map-row" data-map-item="' + esc(x.id) + '">' +
-          '<span class="map-dot ' + esc(x.type) + '"></span>' +
+          thumb +
           '<span class="map-row-text"><strong>' + esc(x.title) + '</strong>' +
-          '<small>' + esc(place) + (extra ? ' \u00b7 ' + esc(extra) : '') + ' \u00b7 ' + esc(x.date || '') + '</small></span>' +
+          '<small>' + esc(line.place) + (extra ? ' \u00b7 ' + esc(extra) : '') + '</small></span>' +
           '<span class="map-row-go">' + esc(L.open) + ' \u2192</span></button>';
       }).join('') : '<div class="empty">\u2727<p>' + esc(L.empty) + '</p></div>';
     }
@@ -114,32 +161,10 @@
     if (state.markers) state.markers.clearLayers();
     state.byId = {};
     state.markers = window.L.layerGroup().addTo(state.map);
-    // Reports filed at the same building share one coordinate. Fan those out in a
-    // small ring so every report keeps its own pin and its own popup.
-    var groups = {};
-    rows.forEach(function (x) {
-      var k = x.lat + ',' + x.lng;
-      (groups[k] = groups[k] || []).push(x);
-    });
-    var spots = {};
-    Object.keys(groups).forEach(function (k) {
-      var list = groups[k];
-      if (list.length === 1) { spots[list[0].id] = [list[0].lat, list[0].lng]; return; }
-      // Keep the ring wide enough that each pin keeps a visible edge to tap.
-      var radius = 0.0009 * (1 + Math.floor(list.length / 12));
-      list.forEach(function (x, i) {
-        var a = (2 * Math.PI * i) / list.length;
-        spots[x.id] = [x.lat + radius * Math.cos(a), x.lng + radius * Math.sin(a)];
-      });
-    });
-    rows.forEach(function (x) {
-      var place = placeName(x.building) || x.location || '';
-      var extra = [x.floor ? L.floor + ' ' + x.floor : '', x.room ? L.room + ' ' + x.room : ''].filter(Boolean).join(' \u00b7 ');
-      var at = spots[x.id] || [x.lat, x.lng];
-      var m = window.L.marker(at, { icon: pinIcon(x.type), title: x.title }).addTo(state.markers);
-      state.byId[x.id] = m;
-      m.bindPopup('<strong>' + esc(x.title) + '</strong><br><small>' + esc(place) + (extra ? ' \u00b7 ' + esc(extra) : '') +
-        '</small><br><button type="button" class="map-pop" data-open-listing="' + esc(x.id) + '">' + esc(L.open) + '</button>');
+    spots().forEach(function (spot) {
+      var m = window.L.marker([spot.lat, spot.lng], { icon: pinIcon(spot), title: placeName(spot.building) || spot.items[0].title }).addTo(state.markers);
+      spot.items.forEach(function (x) { state.byId[x.id] = m; });
+      m.bindPopup(popupHtml(spot), { maxWidth: 280, minWidth: 180, className: 'map-popup-wrap', autoPanPadding: [24, 24] });
       m.on('click', function () { m.openPopup(); });
     });
   }
@@ -148,9 +173,11 @@
     var box = document.getElementById('campusMap');
     if (!box || !window.L) return;
     if (state.map) { state.map.remove(); state.map = null; }
-    state.map = window.L.map(box, { scrollWheelZoom: false, zoomControl: true }).setView([40.5695, 34.9705], 13);
+    state.map = window.L.map(box, { scrollWheelZoom: false, zoomControl: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90 }).setView([40.5695, 34.9705], 13);
+    // detectRetina asks for the @2x tiles on phones and high-density screens, which
+    // is what keeps the building outlines and street names readable.
     window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
+      maxZoom: 19, maxNativeZoom: 19, detectRetina: true, crossOrigin: true,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(state.map);
     draw();
@@ -164,7 +191,7 @@
       b.addEventListener('click', function () {
         state.type = b.getAttribute('data-mtype');
         Array.prototype.forEach.call(chips, function (o) { o.classList.toggle('active', o === b); });
-        draw();
+        draw(); fitToPins();
       });
     });
     var place = document.getElementById('mapPlace');
@@ -175,8 +202,7 @@
     if (list) list.addEventListener('click', function (e) {
       var b = e.target.closest('[data-map-item]');
       if (!b) return;
-      var id = b.getAttribute('data-map-item');
-      var marker = state.byId[id];
+      var marker = state.byId[b.getAttribute('data-map-item')];
       if (marker && state.map) {
         state.map.setView(marker.getLatLng(), 17);
         marker.openPopup();
@@ -194,7 +220,6 @@
       ]).then(function (out) {
         state.places = (out[0] && out[0].places) || [];
         state.items = Array.isArray(out[1]) ? out[1] : [];
-        // the selects were built before the places arrived: rebuild them in place
         var place = document.getElementById('mapPlace');
         if (place) {
           place.innerHTML = ['<option value="">' + esc(t().anyPlace) + '</option>'].concat(state.places.map(function (p) {
