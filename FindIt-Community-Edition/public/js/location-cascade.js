@@ -60,6 +60,8 @@
       building.value = '';
     }
     building.required = true;
+    var bGroup = building.closest('.form-group');
+    if (bGroup) { var bl = bGroup.querySelector('label'); if (bl) bl.textContent = tx('Building', 'Bina'); }
 
     // Step 2: the floor, where the old free-text floor box was.
     var floorSel = document.createElement('select');
@@ -72,11 +74,14 @@
     // Step 3: the place on that floor.
     var placeGroup = document.createElement('div');
     placeGroup.className = 'form-group';
-    placeGroup.innerHTML = '<label>' + esc(tx('Place in the building', 'Binanın içinde nerede')) + '</label>' +
+    placeGroup.innerHTML = '<label>' + esc(tx('Place on that floor', 'O kattaki yer')) + '</label>' +
       '<select class="field" name="place" required></select>';
     var placeSel = placeGroup.querySelector('select');
     if (floorSel.parentNode && floorSel.parentNode.classList.contains('form-group')) {
       floorSel.parentNode.parentNode.insertBefore(placeGroup, floorSel.parentNode.nextSibling);
+      var flGroup = floorSel.parentNode;
+      var flLab = flGroup.querySelector('label');
+      if (flLab) flLab.textContent = tx('Floor', 'Kat');
     }
 
     // The room box is covered by the place list and the details box.
@@ -110,7 +115,15 @@
     // Changing the building rebuilds both steps below it; changing the floor
     // rebuilds the places on it. A photo's position only suggests the building
     // (photo.js selects it and says so), so nothing here is decided silently.
-    building.addEventListener('change', function () { fillFloors(); fillPlaces(); });
+    building.addEventListener('change', function () {
+      fillFloors(); fillPlaces();
+      // The old form copied the building name into the written location. The
+      // details box is the reporter's own words now, so that copy is undone.
+      setTimeout(function () {
+        var name = building.options[building.selectedIndex] ? building.options[building.selectedIndex].text : '';
+        if (locIn.value.trim() === name.trim()) locIn.value = '';
+      }, 0);
+    });
     floorSel.addEventListener('change', function () { fillPlaces(); });
 
     // The stored location text is the place plus the details, so cards, search and
