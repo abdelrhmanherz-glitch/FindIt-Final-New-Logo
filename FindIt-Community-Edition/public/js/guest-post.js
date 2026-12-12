@@ -51,10 +51,10 @@
     event.preventDefault(); if (button.disabled) return;
     if (!image) { status.textContent = 'İlan için bir fotoğraf seçin.'; return; }
     const data = Object.fromEntries(new FormData(form));
-    const {title, category, contactRoom, description} = data;
+    const {title, contactRoom, description} = data;
     saving = true; paint(); status.textContent = 'İlan yayınlanıyor…';
     try {
-      await api('/api/items', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title, category, contactRoom, description, image})});
+      await api('/api/items', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title, contactRoom, description, image})});
       form.reset(); image = ''; preview.hidden = true; preview.removeAttribute('src'); status.textContent = 'İlan yayınlandı.';
     } catch (error) { status.textContent = error.message; }
     finally { saving = false; paint(); }
