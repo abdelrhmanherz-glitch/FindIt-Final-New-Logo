@@ -215,12 +215,23 @@
     if (!box || !window.L) return;
     if (state.map) { state.map.remove(); state.map = null; }
     state.map = window.L.map(box, { scrollWheelZoom: false, zoomControl: true, zoomSnap: 0.5, wheelPxPerZoomLevel: 90 }).setView([40.5695, 34.9705], 13);
-    // detectRetina asks for the @2x tiles on phones and high-density screens, which
-    // is what keeps the building outlines and street names readable.
-    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    // Satellite first, the way a phone map shows a campus: the buildings are
+    // recognisable from above. The street map stays one tap away in the layer
+    // control, and the labels ride on top of the imagery.
+    var satellite = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, maxNativeZoom: 19,
+      attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics'
+    });
+    var labels = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, maxNativeZoom: 19, pane: 'overlayPane'
+    });
+    var streets = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, maxNativeZoom: 19, detectRetina: true, crossOrigin: true,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(state.map);
+    });
+    satellite.addTo(state.map);
+    labels.addTo(state.map);
+    window.L.control.layers({ Satellite: satellite, 'Street map': streets }, {}, { position: 'topright', collapsed: false }).addTo(state.map);
     draw();
     drawPlaces();
     initialView();
