@@ -27,7 +27,7 @@
     s.id = 'fi-notif-style';
     s.textContent = [
       '.fi-bell{position:fixed;right:22px;bottom:22px;z-index:9998;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;',
-      'background:linear-gradient(140deg,#2ee6c5,#1e9fd8);color:#04222b;font-size:24px;line-height:1;box-shadow:0 10px 24px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center}',
+      'background:linear-gradient(140deg,#4f8fd0,#1e9fd8);color:#04222b;font-size:24px;line-height:1;box-shadow:0 10px 24px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center}',
       '.fi-bell:hover{filter:brightness(1.06)}',
       '.fi-bell-badge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#e5484d;color:#fff;font:700 12px/22px system-ui,sans-serif;text-align:center}',
       '.fi-notif-panel{position:fixed;right:22px;bottom:88px;z-index:9999;width:min(380px,calc(100vw - 44px));max-height:min(70vh,540px);overflow:auto;',
