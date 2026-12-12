@@ -50,19 +50,13 @@
   <div id="profileRoot"></div>
   <div class="profile-quick-title">Your pages</div>
   <nav class="profile-quick" aria-label="Your pages">
-    <a class="btn secondary" href="/" data-fi-page="dashboard">My Dashboard</a>
-    <a class="btn secondary" href="/" data-fi-page="my">My reports</a>
-    <a class="btn secondary" href="/" data-fi-page="feedback">Community feedback</a>
+    <a class="btn secondary" href="/?page=dashboard" data-fi-page="dashboard">My Dashboard</a>
+    <a class="btn secondary" href="/?page=my" data-fi-page="my">My reports</a>
+    <a class="btn secondary" href="/?page=feedback" data-fi-page="feedback">Community feedback</a>
     <a class="btn secondary" href="/suggestions.html">Complaints &amp; suggestions</a>
   </nav>
-  <script>
-  Array.prototype.forEach.call(document.querySelectorAll('[data-fi-page]'), function (a) {
-    a.addEventListener('click', function () {
-      try { localStorage.setItem('fi-page', a.getAttribute('data-fi-page')); } catch (e) {}
-    });
-  });
-  </script>
 </div>
 <input type="file" id="photoInput" accept="image/*" hidden>
 <script src="/js/profile.js"></script>
+<script src="/js/own-entries.js"></script>
 </body></html>
