@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1020">
 <title>QR code for FindIt</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/palettes.css">
 <style>
   body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.55 'DM Sans',system-ui,-apple-system,"Segoe UI",sans-serif}
   .wrap{max-width:640px;margin:0 auto;padding:36px 18px 70px}
@@ -22,7 +22,7 @@
   .url{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;color:#0b1020;word-break:break-all;text-align:center}
   .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
   .btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:12px;padding:12px 18px;font-weight:800;text-decoration:none;cursor:pointer}
-  .btn.primary{background:var(--aqua);color:#09211f}
+  .btn.primary{background:var(--aqua);color:#fff;background:#22578f}
   .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
   .hint{margin-top:18px;color:var(--muted);font-size:13px}
   @media print{
@@ -54,5 +54,5 @@
 </div>
 <script src="/js/qr-image.js"></script>
 <script src="/js/qr.js"></script>
-</body>
+<script src="/js/theme-boot.js"></script></body>
 </html>
