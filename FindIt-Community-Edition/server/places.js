@@ -1,35 +1,51 @@
 // server/places.js : the real Hitit University places a report can point at.
-// Coordinates come from the university's own addresses on the map, so the campus
-// map shows where an item was actually lost or found. A report stores the place
-// id, the floor, the room and the coordinates; the coordinates are always taken
-// from this list, never from the browser.
+// Every name and coordinate below was read off Google Maps for Hitit University;
+// nothing here is estimated. A report stores the place id, the floor, the room and
+// the coordinates, and the coordinates are always either a place from this list or
+// the spot a photo was taken at inside the university grounds, never anything the
+// browser makes up.
 const PLACES = [
-  { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.570267, lng: 34.982263 },
-  { id: 'rektorluk', en: 'Rectorate · North Campus', tr: 'Rektörlük · Kuzey Kampüs', area: 'north', lat: 40.570898, lng: 34.981061 },
-  { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.573158, lng: 34.984589 },
-  { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.568841, lng: 34.981657 },
-  { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'city', lat: 40.566785, lng: 34.933109 },
-  { id: 'fenedebiyat', en: 'Arts & Sciences Faculty', tr: 'Fen-Edebiyat Fakültesi', area: 'city', lat: 40.566783, lng: 34.933538 },
-  { id: 'saglik', en: 'Health Sciences Faculty', tr: 'Sağlık Bilimleri Fakültesi', area: 'city', lat: 40.557262, lng: 34.971132 },
-  { id: 'guzelsanatlar', en: 'Fine Arts Faculty', tr: 'Güzel Sanatlar Fakültesi', area: 'city', lat: 40.557676, lng: 34.96875 },
-  { id: 'myo', en: 'Vocational School', tr: 'Meslek Yüksekokulu', area: 'city', lat: 40.557687, lng: 34.9697 },
-  { id: 'iibf', en: 'Economics & Administrative Sciences', tr: 'İktisadi ve İdari Bilimler Fakültesi', area: 'city', lat: 40.531128, lng: 34.898149 },
-  { id: 'hastane', en: 'Erol Olçok Hospital', tr: 'Erol Olçok Eğitim ve Araştırma Hastanesi', area: 'city', lat: 40.533033, lng: 34.926473 }
+  // North campus (Kuzey Yerleşkesi)
+  { id: 'muhendislik', en: 'Engineering Faculty', tr: 'Mühendislik Fakültesi', area: 'north', lat: 40.5702674, lng: 34.9822625 },
+  { id: 'ilahiyat', en: 'Theology Faculty', tr: 'İlahiyat Fakültesi', area: 'north', lat: 40.5731584, lng: 34.9845886 },
+  { id: 'spor', en: 'Sports Sciences Faculty', tr: 'Spor Bilimleri Fakültesi', area: 'north', lat: 40.5688409, lng: 34.9816567 },
+  { id: 'kampus', en: 'North Campus · library and canteen', tr: 'Kuzey Yerleşkesi · kütüphane ve yemekhane', area: 'north', lat: 40.570898, lng: 34.981061 },
+  // Ulukavak campus
+  { id: 'rektorluk', en: 'Rectorate', tr: 'Rektörlük', area: 'ulukavak', lat: 40.5663774, lng: 34.9333354 },
+  { id: 'tip', en: 'Medical Faculty', tr: 'Tıp Fakültesi', area: 'ulukavak', lat: 40.5667847, lng: 34.9331085 },
+  { id: 'fenedebiyat', en: 'Arts & Sciences Faculty', tr: 'Fen-Edebiyat Fakültesi', area: 'ulukavak', lat: 40.5667827, lng: 34.9335384 },
+  // City buildings
+  { id: 'saglik', en: 'Health Sciences Faculty', tr: 'Sağlık Bilimleri Fakültesi', area: 'city', lat: 40.5572618, lng: 34.971132 },
+  { id: 'guzelsanatlar', en: 'Fine Arts, Design & Architecture', tr: 'Güzel Sanatlar Tasarım ve Mimarlık Fakültesi', area: 'city', lat: 40.5576755, lng: 34.9687504 },
+  { id: 'myo', en: 'Vocational School', tr: 'Meslek Yüksekokulu', area: 'city', lat: 40.5576872, lng: 34.9697003 },
+  { id: 'iibf', en: 'Economics & Administrative Sciences', tr: 'İktisadi ve İdari Bilimler Fakültesi', area: 'akkent', lat: 40.5311275, lng: 34.8981489 },
+  { id: 'hastane', en: 'Erol Olçok Hospital', tr: 'Erol Olçok Eğitim ve Araştırma Hastanesi', area: 'city', lat: 40.5330333, lng: 34.9264728 }
+];
+
+// The university grounds a pin is allowed to sit in. A photo's position outside
+// these boxes is ignored, so no pin can end up out on the ring road.
+const CAMPUS = [
+  { id: 'north', minLat: 40.5650, maxLat: 40.5765, minLng: 34.9740, maxLng: 34.9910 },
+  { id: 'ulukavak', minLat: 40.5635, maxLat: 40.5695, minLng: 34.9290, maxLng: 34.9380 },
+  { id: 'city', minLat: 40.5540, maxLat: 40.5605, minLng: 34.9650, maxLng: 34.9740 },
+  { id: 'akkent', minLat: 40.5270, maxLat: 40.5355, minLng: 34.8930, maxLng: 34.9040 },
+  { id: 'hospital', minLat: 40.5290, maxLat: 40.5370, minLng: 34.9210, maxLng: 34.9320 }
 ];
 
 // Old reports carry a written place. These are the words that identify one.
 const ALIASES = [
   { id: 'muhendislik', words: ['mühendislik', 'muhendislik', 'engineering', 'computer lab', 'bilgisayar'] },
-  { id: 'rektorluk', words: ['rektörlük', 'rektorluk', 'kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'bus stop'] },
-  { id: 'ilahiyat', words: ['ilahiyat'] },
-  { id: 'spor', words: ['spor bilimleri', 'spor'] },
-  { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty', 'hastane'] },
+  { id: 'kampus', words: ['kuzey kampüs', 'kuzey kampus', 'north campus', 'main library', 'library', 'merkez kütüphane', 'kütüphane', 'kutuphane', 'student center', 'campus cafe', 'yemekhane', 'bus stop', 'kavşak', 'kavsak'] },
+  { id: 'ilahiyat', words: ['ilahiyat', 'theology'] },
+  { id: 'spor', words: ['spor bilimleri', 'spor', 'sports'] },
+  { id: 'tip', words: ['tıp fakültesi', 'tip fakultesi', 'medical faculty'] },
   { id: 'fenedebiyat', words: ['fen edebiyat', 'fen-edebiyat', 'arts & sciences'] },
-  { id: 'saglik', words: ['sağlık bilimleri', 'saglik bilimleri'] },
-  { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar'] },
+  { id: 'saglik', words: ['sağlık bilimleri', 'saglik bilimleri', 'health sciences'] },
+  { id: 'guzelsanatlar', words: ['güzel sanatlar', 'guzel sanatlar', 'fine arts'] },
   { id: 'myo', words: ['meslek yüksekokulu', 'vocational'] },
   { id: 'iibf', words: ['iktisadi', 'iibf', 'economics'] },
-  { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi'] }
+  { id: 'hastane', words: ['erol olçok', 'erol olcok', 'araştırma hastanesi', 'hastane', 'hospital'] },
+  { id: 'rektorluk', words: ['rektörlük', 'rektorluk', 'rectorate'] }
 ];
 
 const byId = new Map(PLACES.map(p => [p.id, p]));
@@ -40,6 +56,30 @@ function list() {
 
 function get(id) {
   return byId.get(String(id || '')) || null;
+}
+
+function insideCampus(lat, lng) {
+  const la = Number(lat), ln = Number(lng);
+  if (!isFinite(la) || !isFinite(ln)) return false;
+  return CAMPUS.some(b => la >= b.minLat && la <= b.maxLat && ln >= b.minLng && ln <= b.maxLng);
+}
+
+// Metres between two points, which is close enough at campus scale.
+function metres(aLat, aLng, bLat, bLng) {
+  const dLat = (aLat - bLat) * 111320;
+  const dLng = (aLng - bLng) * 111320 * Math.cos((aLat * Math.PI) / 180);
+  return Math.sqrt(dLat * dLat + dLng * dLng);
+}
+
+// The place a point belongs to, when it is close enough to be that building.
+function nearest(lat, lng, maxMetres) {
+  let best = null, bestD = Infinity;
+  for (const p of PLACES) {
+    const d = metres(Number(lat), Number(lng), p.lat, p.lng);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  if (!best) return null;
+  return bestD <= (maxMetres || 250) ? { place: best, metres: Math.round(bestD) } : null;
 }
 
 // The place id written into a report's location text, if one is recognisable.
@@ -56,28 +96,51 @@ function clean(value, max) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-// Place, floor and room written on a report, with the coordinates of the place.
-function attach(item, buildingId, floor, room) {
+// Place, floor, room and coordinates written on a report.
+// A photo taken inside the university grounds files the report at the exact spot
+// it was taken, which is where the person was actually standing. Without one, the
+// report sits on the building the person picked.
+function attach(item, buildingId, floor, room, photoLat, photoLng) {
   const place = get(buildingId);
   item.floor = clean(floor, 12);
   item.room = clean(room, 24);
+  const lat = Number(photoLat), lng = Number(photoLng);
+  if (isFinite(lat) && isFinite(lng) && lat !== 0 && lng !== 0 && insideCampus(lat, lng)) {
+    const near = nearest(lat, lng, 300);
+    item.building = near ? near.place.id : '';
+    item.lat = Math.round(lat * 1e6) / 1e6;
+    item.lng = Math.round(lng * 1e6) / 1e6;
+    item.geo = true;
+    return item;
+  }
   if (place) {
     item.building = place.id;
     item.lat = place.lat;
     item.lng = place.lng;
-  } else {
-    delete item.building;
-    delete item.lat;
-    delete item.lng;
+    item.geo = false;
+    return item;
   }
+  delete item.building;
+  delete item.lat;
+  delete item.lng;
+  delete item.geo;
   return item;
 }
 
 // Old reports get coordinates when their written place names a known building.
-// It only ever adds, so it is safe to run on every start.
+// It only ever adds or corrects, so it is safe to run on every start.
 function migrate(db) {
   let n = 0;
   for (const it of db.items || []) {
+    // The old single "Rectorate · North Campus" pin was really the north campus
+    // building; the Rectorate now has its own place in the city.
+    if (it.building === 'rektorluk' && it.lat && Math.abs(it.lat - 40.570898) < 0.0005 && Math.abs(it.lng - 34.981061) < 0.0005) {
+      it.building = 'kampus';
+      it.lat = 40.570898;
+      it.lng = 34.981061;
+      n++;
+      continue;
+    }
     if (it.lat && it.lng) continue;
     const id = it.building || guess(it.location);
     const place = get(id);
@@ -85,6 +148,7 @@ function migrate(db) {
     it.building = place.id;
     it.lat = place.lat;
     it.lng = place.lng;
+    it.geo = false;
     n++;
   }
   return n;
@@ -103,4 +167,7 @@ module.exports.get = get;
 module.exports.guess = guess;
 module.exports.attach = attach;
 module.exports.migrate = migrate;
+module.exports.insideCampus = insideCampus;
+module.exports.nearest = nearest;
 module.exports.PLACES = PLACES;
+module.exports.CAMPUS = CAMPUS;
