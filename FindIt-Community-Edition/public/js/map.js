@@ -339,7 +339,7 @@
     });
     satellite.addTo(state.map);
     labels.addTo(state.map);
-    window.L.control.layers({ Satellite: satellite, 'Street map': streets }, {}, { position: 'topright', collapsed: false }).addTo(state.map);
+    window.L.control.layers({ Satellite: satellite, 'Street map': streets }, {}, { position: 'bottomright', collapsed: false }).addTo(state.map);
     draw();
     drawPlaces();
     initialView();
