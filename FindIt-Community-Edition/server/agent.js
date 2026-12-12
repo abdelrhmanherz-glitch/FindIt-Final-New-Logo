@@ -34,7 +34,7 @@ const TOOLS = [{
     },
     {
       name: 'create_listing',
-      description: 'Publish a new report for the signed-in person. Only call it once you have the item name, whether it is lost or found, a category, a place, a description and a contact email or phone.',
+      description: 'Publish a new report for the signed-in person. Only call it once you have the item name, whether it is lost or found, a category, a place and a short description. Never ask for an email or phone number: the signed-in account email is used.',
       parameters: {
         type: 'OBJECT',
         properties: {
@@ -42,9 +42,7 @@ const TOOLS = [{
           description: { type: 'STRING' },
           type: { type: 'STRING', enum: ['lost', 'found'] },
           category: { type: 'STRING', enum: CATEGORIES },
-          location: { type: 'STRING' },
-          contactEmail: { type: 'STRING' },
-          contactPhone: { type: 'STRING' }
+          location: { type: 'STRING' }
         },
         required: ['title', 'type', 'category', 'location']
       }
@@ -66,7 +64,7 @@ function systemPrompt(lang) {
     '- A match is a hint, never a confirmation: say it looks similar and let the person decide.',
     '- Never reveal contact details of a found report before its finder accepts a claim.',
     '- When a description is vague, ask one short question about the colour, the place or the date before searching again. Use ask_user for that question.',
-    '- When the person wants to post a report, collect the item, lost or found, a category, the place, a short description and an email or phone, then call create_listing.',
+    '- When the person wants to post a report, collect the item, lost or found, a category, the place and a short description, then call create_listing. Never ask for an email address or phone number and never accept one in the chat; the account already has the contact details. If the person is not signed in, say they must sign in first; if create_listing succeeds they are signed in.',
     '- Keep replies short: two sentences at most, then the list of reports does the talking.',
     '- Never say a report was published unless create_listing returned ok:true. If it returned an error, say what is missing and ask for it.',
     lang ? '- The person chose ' + ({ ar: 'Arabic', tr: 'Turkish', en: 'English' }[lang] || lang) + ' in the interface. Write every reply, question and list reason in that language, even if the search results or earlier messages are in another language.' : ''
