@@ -12,9 +12,9 @@ const PLACES = [
   { id: 'stadyum', en: 'Stadium (running track)', tr: 'Stadyum', area: 'north', lat: 40.568695, lng: 34.980270 },
   // Library, dining hall and the social centre are the same block: the Sosyal Yaşam
   // ve Kültür Merkezi building. Small offsets keep three labels readable at zoom 18.
-  { id: 'kutuphane', en: 'Library (Kütüphane)', tr: 'Kütüphane', area: 'north', lat: 40.57228, lng: 34.98625 },
-  { id: 'sosyal', en: 'Social Life & Culture Centre', tr: 'Sosyal Yaşam ve Kültür Merkezi', area: 'north', lat: 40.57245, lng: 34.98635 },
-  { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.57258, lng: 34.98644 },
+  { id: 'kutuphane', en: 'Library (Kütüphane)', tr: 'Kütüphane', area: 'north', lat: 40.5716, lng: 34.9855 },
+  { id: 'sosyal', en: 'Social Life & Culture Centre', tr: 'Sosyal Yaşam ve Kültür Merkezi', area: 'north', lat: 40.57185, lng: 34.9857 },
+  { id: 'yemekhane', en: 'Dining hall (Yemekhane)', tr: 'Yemekhane', area: 'north', lat: 40.5721, lng: 34.9856 },
   { id: 'rektorluk', en: 'Rectorate (Rektörlük)', tr: 'Rektörlük', area: 'north', lat: 40.570889, lng: 34.981059 },
   { id: 'cami', en: 'Mosque (Cami)', tr: 'Cami', area: 'north', lat: 40.566800, lng: 34.982000 },
   { id: 'otopark', en: 'Car park (Otopark)', tr: 'Otopark', area: 'north', lat: 40.5695741, lng: 34.9803698 },
