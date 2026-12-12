@@ -27,13 +27,18 @@
     '.profile-item{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--text);padding:10px 12px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}',
     '.profile-item:hover,.profile-item:focus-visible{background:var(--panel2);color:var(--aqua);outline:none}',
     // The home hero photo, behind a dark overlay so the text stays readable.
-    '.hero.hero-photo{background-image:linear-gradient(95deg,rgba(5,9,18,.92) 0%,rgba(5,9,18,.80) 44%,rgba(5,9,18,.46) 100%),url("/assets/hero-campus.jpg");background-size:cover;background-position:center 45%;background-repeat:no-repeat}',
+    '.hero.hero-photo{background-image:none;background-color:#0b1220}',
+    '.hero.hero-photo:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(95deg,rgba(5,9,18,.92) 0%,rgba(5,9,18,.80) 44%,rgba(5,9,18,.46) 100%)}',
+    '.fi-hero-slides{position:absolute;inset:0;z-index:0;overflow:hidden}',
+    '.fi-hero-slide{position:absolute;inset:0;background-position:center 45%;background-size:cover;background-repeat:no-repeat;opacity:0;transition:opacity 1.2s ease}',
+    '.fi-hero-slide.on{opacity:1}',
+    '@media(prefers-reduced-motion:reduce){.fi-hero-slide{transition:none}}',
     '#nav [data-page="dashboard"],#nav [data-page="my"],#nav [data-page="ai"],#nav [data-page="insights"],#nav a[href="/profile.html"]{display:none!important}',
     '.hero.hero-photo:after{color:#ffffff12}',
     '.brand .brand-icon{transition:transform .3s cubic-bezier(.34,1.56,.64,1)}',
     '.brand:hover .brand-icon,.brand:focus-visible .brand-icon{transform:scale(1.14) rotate(-5deg)}',
     '@media(hover:none){.brand:hover .brand-icon,.brand:focus-visible .brand-icon{transform:none}}',
-    '@media(max-width:760px){.hero.hero-photo{padding-bottom:18%;background-image:linear-gradient(165deg,rgba(5,9,18,.94) 0%,rgba(5,9,18,.86) 40%,rgba(5,9,18,.55) 68%,rgba(5,9,18,.22) 100%),url("/assets/hero-campus.jpg");background-size:100% 100%,cover;background-position:center center,25% 45%;background-repeat:no-repeat,no-repeat}}',
+    '@media(max-width:760px){.hero.hero-photo{padding-bottom:18%}.hero.hero-photo:before{background:linear-gradient(165deg,rgba(5,9,18,.94) 0%,rgba(5,9,18,.86) 40%,rgba(5,9,18,.55) 68%,rgba(5,9,18,.22) 100%)}.fi-hero-slide{background-position:25% 45%}}',
   ].join('');
 
   function injectStyle() {
@@ -145,14 +150,63 @@
     img.src = '/assets/hero-campus.jpg';
   }
 
+  // Campus photos behind the home hero. Add a path here and it joins the
+  // rotation; the first one shows immediately.
+  var HERO_PHOTOS = ['/assets/hero-campus.jpg'];
+  var heroTimer = null;
+
+  function reducedMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
+
+  function stopHero() {
+    if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
+  }
+
   function markHero() {
     var page = 'home';
     try { page = localStorage.getItem('fi-page') || 'home'; } catch (e) { page = 'home'; }
     var hero = document.querySelector('#content .hero');
-    if (!hero) return;
+    if (!hero) { stopHero(); return; }
     var wanted = page === 'home' && photoOk;
-    if (wanted && !hero.classList.contains('hero-photo')) hero.classList.add('hero-photo');
-    if (!wanted && hero.classList.contains('hero-photo')) hero.classList.remove('hero-photo');
+    if (!wanted) {
+      if (hero.classList.contains('hero-photo')) hero.classList.remove('hero-photo');
+      stopHero();
+      return;
+    }
+    if (!hero.classList.contains('hero-photo')) hero.classList.add('hero-photo');
+    slides(hero);
+  }
+
+  // One absolutely positioned layer per photo, so a photo of any size sits in the
+  // same box and the page never shifts. Crossfades every couple of seconds; with
+  // reduced motion, or a single photo, it just shows the first one.
+  function slides(hero) {
+    var box = hero.querySelector('.fi-hero-slides');
+    if (box && box.getAttribute('data-n') === String(HERO_PHOTOS.length)) return;
+    stopHero();
+    if (box) box.remove();
+    box = document.createElement('div');
+    box.className = 'fi-hero-slides';
+    box.setAttribute('data-n', String(HERO_PHOTOS.length));
+    box.setAttribute('aria-hidden', 'true');
+    HERO_PHOTOS.forEach(function (src, i) {
+      var d = document.createElement('div');
+      d.className = 'fi-hero-slide' + (i === 0 ? ' on' : '');
+      d.style.backgroundImage = 'url("' + src + '")';
+      box.appendChild(d);
+      if (i > 0) { var pre = new Image(); pre.src = src; }
+    });
+    hero.insertBefore(box, hero.firstChild);
+    if (HERO_PHOTOS.length < 2 || reducedMotion()) return;
+    var all = box.querySelectorAll('.fi-hero-slide');
+    var i = 0;
+    heroTimer = setInterval(function () {
+      if (!document.body.contains(hero)) { stopHero(); return; }
+      all[i].classList.remove('on');
+      i = (i + 1) % all.length;
+      all[i].classList.add('on');
+    }, 2600);
   }
 
   // ---- the four stat cards sit above the listings ----------------------
