@@ -152,7 +152,7 @@
 
   // Campus photos behind the home hero. Add a path here and it joins the
   // rotation; the first one shows immediately.
-  var HERO_PHOTOS = ['/assets/hero-campus.jpg', '/assets/hero-sungurlu.jpg', '/assets/hero-campus-gate.jpg'];
+  var HERO_PHOTOS = ['/assets/hero-campus.jpg', '/assets/hero-sungurlu.jpg', '/assets/hero-gate-aerial.jpg', '/assets/hero-faculty-lawn.jpg'];
   var heroTimer = null;
 
   function reducedMotion() {
