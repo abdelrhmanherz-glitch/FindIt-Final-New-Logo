@@ -69,7 +69,7 @@ function systemPrompt(lang) {
     '- When the person wants to post a report, collect the item, lost or found, a category, the place, a short description and an email or phone, then call create_listing.',
     '- Keep replies short: two sentences at most, then the list of reports does the talking.',
     '- Never say a report was published unless create_listing returned ok:true. If it returned an error, say what is missing and ask for it.',
-    lang ? '- The interface language is ' + lang + '.' : ''
+    lang ? '- The person chose ' + ({ ar: 'Arabic', tr: 'Turkish', en: 'English' }[lang] || lang) + ' in the interface. Write every reply, question and list reason in that language, even if the search results or earlier messages are in another language.' : ''
   ].filter(Boolean).join('\n');
 }
 
