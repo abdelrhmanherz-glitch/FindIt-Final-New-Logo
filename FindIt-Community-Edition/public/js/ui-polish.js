@@ -295,8 +295,17 @@
     if (wm.parentNode !== host) host.appendChild(wm);
   }
 
+  function palette() {
+    var pal = '';
+    try { pal = new URLSearchParams(location.search).get('palette') || ''; } catch (e) { pal = ''; }
+    if (!/^p[123][ld]$/.test(pal)) return;
+    var root = document.documentElement;
+    if (root.className !== 'pal-' + pal) root.className = 'pal-' + pal;
+  }
+
   function tick() {
     injectStyle();
+    palette();
     watermark();
     buildMenu();
     labelMenu();
