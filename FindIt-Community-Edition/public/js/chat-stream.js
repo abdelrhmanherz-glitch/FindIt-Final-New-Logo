@@ -70,8 +70,9 @@
       if (finished) return;
       finished = true;
       bubble.textContent = reply;
-      if (data && window.fiAgentRender) { try { window.fiAgentRender(bubble, data); } catch (e) { /* nothing to add */ } }
-      speakReply(reply);
+      var extra = '';
+      if (data && window.fiAgentRender) { try { extra = window.fiAgentRender(bubble, data) || ''; } catch (e) { /* nothing to add */ } }
+      speakReply(reply + (extra ? ' ' + extra : ''));
       hist.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
       scroll();
     }
