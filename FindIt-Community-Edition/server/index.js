@@ -12,8 +12,8 @@ const GUEST_ROOMS=[
 function guestKey(db){if(!db.guestKey){db.guestKey=crypto.randomBytes(18).toString('hex');save(db)}return db.guestKey}
 function guestUser(db){let g=db.users.find(x=>x.role==='guest');if(!g){g={id:'guest-desk',name:'G\u00fcvenlik Masas\u0131',email:'guest@findit.local',password:'',role:'guest',createdAt:Date.now()};db.users.push(g);save(db)}return g}
 function sameKey(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;try{return crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}catch(_){return false}}
-const GUEST_COOKIE='fi_guest_session', GUEST_SECONDS=2*60*60;
-function setGuestCookie(token,age){return GUEST_COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age}
+const LEGACY_GUEST_COOKIE='fi_guest_session', GUEST_COOKIE='fi_guest_session_v2', GUEST_SECONDS=2*60*60;
+function setGuestCookie(token,age,name=GUEST_COOKIE){return name+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax'+(age==null?'':'; Max-Age='+age)}
 const GUEST_EXIT='<form action="/guest/exit" method="post"><button type="submit" style="font:inherit;font-weight:700;border:1px solid #22578f;border-radius:8px;padding:10px 14px;color:#22578f;background:#fff;cursor:pointer">Misafir oturumunu kapat ve siteye dön</button></form>';
 function guestRestriction(res,message){
  res.writeHead(403,{...BASE,'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
@@ -177,14 +177,14 @@ const BUILD=((process.env.RENDER_GIT_COMMIT||'').trim().slice(0,8))||Date.now().
 const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');
 if(url.pathname==='/guest/exit'){
  if(req.method!=='POST'||req.headers['sec-fetch-site']==='cross-site')return json(res,405,{error:'Method not allowed'});
- res.writeHead(303,{...BASE,Location:'/?page=home','Cache-Control':'no-store','Set-Cookie':setGuestCookie('',0)});return res.end();
+ res.writeHead(303,{...BASE,Location:'/?page=home','Cache-Control':'no-store','Set-Cookie':[setGuestCookie('',0),setGuestCookie('',0,LEGACY_GUEST_COOKIE)]});return res.end();
 }
 if(url.pathname==='/guest.html'&&req.method==='GET'){
  try{const db=load();const k=url.searchParams.get('k');
   if(k!==null){if(!sameKey(k,db.guestKey))return guestRestriction(res,'Bu QR bağlantısı artık geçerli değil.');
    const token=auth.issue(guestUser(db),GUEST_SECONDS*1000);
-   res.writeHead(303,{...BASE,Location:'/guest.html','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Set-Cookie':setGuestCookie(token,GUEST_SECONDS)});return res.end()}
-  if(!guestFromCookie(req,db)){if(guestCookie(req))res.setHeader('Set-Cookie',setGuestCookie('',0));return guestRestriction(res,'Misafir oturumu yok veya süresi doldu. Yeni bir ilan için güvenlik masasındaki QR kodunu okutun.');}
+   res.writeHead(303,{...BASE,Location:'/guest.html','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Set-Cookie':[setGuestCookie(token,null),setGuestCookie('',0,LEGACY_GUEST_COOKIE)]});return res.end()}
+  if(!guestFromCookie(req,db)){res.setHeader('Set-Cookie',[setGuestCookie('',0),setGuestCookie('',0,LEGACY_GUEST_COOKIE)]);return guestRestriction(res,'Misafir oturumu yok veya süresi doldu. Yeni bir ilan için güvenlik masasındaki QR kodunu okutun.');}
  }catch(e){return json(res,503,{error:'Unable to open the security desk form.'})}
 }
 if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
