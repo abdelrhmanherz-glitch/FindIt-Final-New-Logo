@@ -165,7 +165,7 @@
   function toggleLabels() {
     if (!state.map) return;
     var box = state.map.getContainer();
-    if (box) box.classList.toggle('labels-hidden', state.map.getZoom() < 17);
+    if (box) box.classList.toggle('labels-hidden', state.map.getZoom() < 16);
   }
 
   function drawPlaces() {
@@ -175,9 +175,12 @@
     state.places.forEach(function (p) {
       var name = lang() === 'tr' ? p.tr : p.en;
       var short = name.split(' \u00b7 ')[0];
+      // Neighbouring places get their names nudged up or down so two labels never
+      // sit on top of each other on a crowded block.
+      var dy = [0, -16, 16][state.places.indexOf(p) % 3];
       var icon = window.L.divIcon({
         className: 'map-place-icon',
-        html: '<span class="map-place-dot"></span><span class="map-place-name">' + esc(short) + '</span>',
+        html: '<span class="map-place-dot"></span><span class="map-place-name" style="top:' + (dy - 3) + 'px">' + esc(short) + '</span>',
         iconSize: [10, 10], iconAnchor: [5, 5]
       });
       window.L.marker([p.lat, p.lng], { icon: icon, title: name, keyboard: false, zIndexOffset: -500 })
