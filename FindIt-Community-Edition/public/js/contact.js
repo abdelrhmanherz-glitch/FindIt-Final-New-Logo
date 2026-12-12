@@ -135,12 +135,14 @@ document.addEventListener('click',async e=>{
     if(err){err.hidden=false;err.textContent=(isTR()&&d.error_tr)||d.error||L.failed}
   }catch(_){if(err){err.hidden=false;err.textContent=L.failed}}
 });
+const GUEST_ROOM_LABEL={ilahiyat:'Güvenlik masası · İlahiyat',muhendislik:'Güvenlik masası · Mühendislik',rekturluk:'Güvenlik masası · Rektörlük',yemekhane:'Güvenlik masası · Yemekhane',spor:'Güvenlik masası · Spor kompleksi',kutuphane:'Kütüphane güvenlik masası'};
 function open(it){
   cur=it;
   const em=(it.contactEmail||'').trim(),ph=(it.contactPhone||'').trim(),dg=ph.replace(/\D/g,'');
   const img=it.image&&/^(data:image\/|\/|https?:\/\/)/.test(it.image)?it.image:'/assets/'+String(it.category||'other').toLowerCase()+'.svg';
   let c='';
-  if(it.type==='found'){
+  if(it.guest){c='<div class="ct-box"><strong>'+(isTR()?'Teslim alınacak yer':'Collect it from')+'</strong><div class="ct-row">'+esc(GUEST_ROOM_LABEL[it.contactRoom]||it.location||'')+'</div><div class="ct-row muted">'+(isTR()?'Kimliğinizle güvenlik görevlisine başvurun.':'Bring your ID to the security desk and collect it in person.')+'</div></div>'}
+  else if(it.type==='found'){
     c='<div class="ct-box" id="proofBox"><strong>'+L.proofTitle+'</strong><div class="ct-row muted">…</div></div>';
   }else if(em||ph){
     c='<div class="ct-box"><strong>'+L.contact+'</strong>';
@@ -157,7 +159,7 @@ function open(it){
   const root=document.getElementById('modalRoot');
   root.innerHTML='<div class="overlay" id="ctOverlay"><div class="lens-frame"><div class="modal fade"><div class="modal-head"><h2>'+esc(it.title)+'</h2><button data-close>✕</button></div><img class="ct-img" alt="" src="'+esc(img)+'"><div class="ct-row"><span class="tag '+(it.type==='lost'?'lost':'found')+'">'+(it.type==='lost'?L.lost:L.found)+'</span> <small class="muted">'+esc(it.category)+'</small></div><p>'+esc(it.description||'')+'</p><div class="ct-row">⌖ '+L.loc+': '+esc(it.location)+'</div><div class="ct-row">'+L.date+': '+esc(fdate(it.date))+'</div>'+c+rp+'</div><span class="lens-handle" aria-hidden="true"><i class="lens-collar"></i><i class="lens-bar"></i></span></div></div>';
   root.querySelector('#ctOverlay').addEventListener('click',e=>{if(e.target.id==='ctOverlay')root.innerHTML=''});
-  if(it.type==='found')loadProofs();
+  if(it.type==='found'&&!it.guest)loadProofs();
 }
 document.addEventListener('click',async e=>{
   if(e.target.closest('button,a,input,select,textarea'))return;
