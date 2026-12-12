@@ -160,6 +160,14 @@
 
   // Every place on the list is on the map, whether or not a report sits there, so
   // nothing looks missing. These are quiet square labels under the report pins.
+  // The names only appear once the map is close enough for them to fit, so a
+  // block with several places never turns into a pile of overlapping labels.
+  function toggleLabels() {
+    if (!state.map) return;
+    var box = state.map.getContainer();
+    if (box) box.classList.toggle('labels-hidden', state.map.getZoom() < 17);
+  }
+
   function drawPlaces() {
     if (!state.map || !window.L) return;
     if (state.placeLayer) state.placeLayer.clearLayers();
@@ -235,6 +243,8 @@
     draw();
     drawPlaces();
     initialView();
+    state.map.on('zoomend', function () { toggleLabels(); });
+    toggleLabels();
     setTimeout(function () { if (state.map) { state.map.invalidateSize(); initialView(); } }, 250);
   }
 
