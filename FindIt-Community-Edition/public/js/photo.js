@@ -114,29 +114,58 @@ function addInput(){
   '<p id="photoGeo" class="photo-geo" style="display:none"></p>';
  form.insertBefore(box,tip||form.lastElementChild);
  var input=box.querySelector('#photoInput'),cam=box.querySelector('#photoCam'),pv=box.querySelector('#photoPreview'),clearBtn=box.querySelector('#photoClear');
- // The position the photo carries rides along with the form as two hidden fields.
- ['lat','lng'].forEach(function(n){if(!form.querySelector('[name='+n+']')){var i=document.createElement('input');i.type='hidden';i.name=n;i.value='';form.appendChild(i)}});
+ // No coordinates are sent with the form any more. The photo's position is only ever
+ // a suggestion in the location field, where he can see it and change it; an exact pin
+ // he never saw must not be published with the report.
  function use(e){
   var f=e.target.files&&e.target.files[0];
   if(!f){return}
   var geoNote=box.querySelector('#photoGeo');
   var form=document.getElementById('reportForm');
+  // A place name when the photo was taken at one of ours, otherwise the bare
+  // coordinates written out, so what he sees is exactly what the report would carry.
+  function suggestion(place,lat,lng){
+   if(place)return (localStorage.getItem('fi-lang')||'en')==='tr'?place.tr:place.en;
+   return Number(lat).toFixed(5)+', '+Number(lng).toFixed(5);
+  }
   function setGeo(lat,lng,place){
    if(!form)return;
-   var la=form.querySelector('[name=lat]'),ln=form.querySelector('[name=lng]');
-   if(la)la.value=lat;if(ln)ln.value=lng;
-   if(place){
-    var sel=form.querySelector('[name=building]');
-    if(sel){sel.value=place.id;sel.dispatchEvent(new Event('change',{bubbles:true}))}
+   var loc=form.querySelector('[name=location]');
+   var text=suggestion(place,lat,lng);
+   var typed=loc?String(loc.value||'').trim():'';
+   var ours=loc&&loc.getAttribute('data-fi-geo')==='photo';
+   // Fill it only when he has not written a location himself. A suggestion we put
+   // there before is replaced by a newer photo; anything he typed is left alone.
+   if(loc&&(!typed||ours)){
+    loc.value=text;
+    loc.setAttribute('data-fi-geo','photo');
+    loc.dispatchEvent(new Event('input',{bubbles:true}));
+    if(geoNote){geoNote.textContent=TXT[lang()].geoAt+text+' — '+TXT[lang()].geo;geoNote.style.display='block'}
+    return;
    }
-   if(geoNote){
-    var nm=place?((localStorage.getItem('fi-lang')||'en')==='tr'?place.tr:place.en):'';
-    geoNote.textContent=nm?(TXT[lang()].geoAt+nm+' — '+TXT[lang()].geo):TXT[lang()].geo;
-    geoNote.style.display='block';
+   if(!geoNote)return;
+   geoNote.textContent=(lang()==='tr'?'Fotoğraf şurada çekilmiş: ':'Your photo was taken at ')+text+'. '+
+    (lang()==='tr'?'Yazdığın konum olduğu gibi kalıyor.':'Your location stays as you typed it.');
+   if(loc){
+    var use=document.createElement('button');
+    use.type='button';use.className='btn ghost';
+    use.style.cssText='margin-left:8px;padding:4px 10px;font-size:12px';
+    use.textContent=lang()==='tr'?'Bunu kullan':'Use it';
+    use.addEventListener('click',function(){
+     loc.value=text;loc.setAttribute('data-fi-geo','photo');
+     loc.dispatchEvent(new Event('input',{bubbles:true}));
+     geoNote.textContent=TXT[lang()].geoAt+text+' — '+TXT[lang()].geo;geoNote.style.display='block';
+    });
+    geoNote.appendChild(use);
    }
+   geoNote.style.display='block';
   }
   function clearGeo(){
-   if(form){var la=form.querySelector('[name=lat]'),ln=form.querySelector('[name=lng]');if(la)la.value='';if(ln)ln.value=''}
+   if(form){
+    var loc=form.querySelector('[name=location]');
+    // Only take the suggestion back out; a location he typed stays.
+    if(loc&&loc.getAttribute('data-fi-geo')==='photo'){loc.value='';loc.removeAttribute('data-fi-geo')}
+   }
    if(geoNote){geoNote.style.display='none';geoNote.textContent=''}
   }
   // Read the untouched file first: the camera writes the GPS into the original,
@@ -155,6 +184,12 @@ function addInput(){
    photo=d;pv.src=d;pv.style.display='block';clearBtn.style.display='inline-flex'});
   e.target.value='';
  }
+ // Once he types in the location field it is his, and no photo may replace it.
+ var locField=form.querySelector('[name=location]');
+ if(locField&&!locField.getAttribute('data-fi-geo-watch')){
+  locField.setAttribute('data-fi-geo-watch','1');
+  locField.addEventListener('input',function(){locField.removeAttribute('data-fi-geo')});
+ }
  input.addEventListener('change',use);
  cam.addEventListener('change',use);
  box.querySelector('#photoPick').addEventListener('click',function(){input.click()});
@@ -162,7 +197,7 @@ function addInput(){
  clearBtn.addEventListener('click',function(){
   photo=null;pv.style.display='none';pv.src='';clearBtn.style.display='none';
   var fm=document.getElementById('reportForm'),nt=box.querySelector('#photoGeo');
-  if(fm){['lat','lng'].forEach(function(n){var i=fm.querySelector('[name='+n+']');if(i)i.value=''})}
+  if(fm){var loc=fm.querySelector('[name=location]');if(loc&&loc.getAttribute('data-fi-geo')==='photo'){loc.value='';loc.removeAttribute('data-fi-geo')}}
   if(nt){nt.style.display='none';nt.textContent=''}
  });
 }
