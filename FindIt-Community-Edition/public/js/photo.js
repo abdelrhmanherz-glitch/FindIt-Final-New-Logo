@@ -94,8 +94,8 @@ function addInput(){
  var tip=form.querySelector('.form-tip');
  var lang=function(){return (localStorage.getItem('fi-lang')||'en')==='tr'?'tr':'en'};
  var TXT={
-  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.',geo:'Suggested from your photo. Please confirm it, or change it above.',geoAt:'Suggested from your photo: '},
-  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.',geo:'Fotoğraftan öneri. Lütfen onayla ya da yukarıdan değiştir.',geoAt:'Fotoğraftan öneri: '}
+  en:{photo:'Photo (optional)',pick:'Choose from gallery',take:'Take a photo',clear:'Remove photo',tooBig:'Could not use this photo. Try a smaller one.',geo:'Check it, and change it above if it is wrong.',geoAt:'Suggested from your photo: '},
+  tr:{photo:'Fotoğraf (isteğe bağlı)',pick:'Galeriden seç',take:'Fotoğraf çek',clear:'Fotoğrafı kaldır',tooBig:'Bu fotoğraf kullanılamadı. Daha küçük bir fotoğraf dene.',geo:'Yanlışsa yukarıdan değiştir.',geoAt:'Fotoğraftan öneri: '}
  };
  var box=document.createElement('div');
  box.id='photoBox';box.className='form-group';box.style.margin='12px 0';
@@ -138,9 +138,9 @@ function addInput(){
    // there before is replaced by a newer photo; anything he typed is left alone.
    if(loc&&(!typed||ours)){
     loc.value=text;
-    loc.setAttribute('data-fi-geo','photo');
     loc.dispatchEvent(new Event('input',{bubbles:true}));
-    if(geoNote){geoNote.textContent=TXT[lang()].geoAt+text+' — '+TXT[lang()].geo;geoNote.style.display='block'}
+    loc.setAttribute('data-fi-geo','photo');
+    if(geoNote){geoNote.textContent=TXT[lang()].geoAt+text+'. '+TXT[lang()].geo;geoNote.style.display='block'}
     return;
    }
    if(!geoNote)return;
@@ -154,7 +154,7 @@ function addInput(){
     use.addEventListener('click',function(){
      loc.value=text;loc.setAttribute('data-fi-geo','photo');
      loc.dispatchEvent(new Event('input',{bubbles:true}));
-     geoNote.textContent=TXT[lang()].geoAt+text+' — '+TXT[lang()].geo;geoNote.style.display='block';
+     geoNote.textContent=TXT[lang()].geoAt+text+'. '+TXT[lang()].geo;geoNote.style.display='block';
     });
     geoNote.appendChild(use);
    }
@@ -188,7 +188,7 @@ function addInput(){
  var locField=form.querySelector('[name=location]');
  if(locField&&!locField.getAttribute('data-fi-geo-watch')){
   locField.setAttribute('data-fi-geo-watch','1');
-  locField.addEventListener('input',function(){locField.removeAttribute('data-fi-geo')});
+  locField.addEventListener('input',function(e){if(e.isTrusted)locField.removeAttribute('data-fi-geo')});
  }
  input.addEventListener('change',use);
  cam.addEventListener('change',use);
