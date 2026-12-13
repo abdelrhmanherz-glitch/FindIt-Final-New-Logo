@@ -32,7 +32,14 @@
       review: 'sent for review',
       cont: 'Continue',
       fail: 'Could not check the card. Try again.',
-      badImage: 'That file is not an image.'
+      badImage: 'That file is not an image.',
+      certLink: 'I do not have my card - use my student certificate',
+      certTitle: 'Student certificate',
+      certNote: 'Photograph the whole page of your Öğrenci Belgesi / Uluslararası Öğrenci Belgesi, header included. We read it once with Google Gemini to check your name, number and that your enrolment is active. The photo is not kept. It has no photo of you, and none is needed: your name and student number are what count.',
+      certReady: 'Fill the page in the frame, header included, then take the photo.',
+      certReading: 'Reading your certificate...',
+      certGot: 'Certificate read:',
+      certReview: 'sent for review'
     },
     tr: {
       title: 'Ogrenci karti',
@@ -47,7 +54,14 @@
       review: 'incelemeye gonderildi',
       cont: 'Devam',
       fail: 'Kart kontrol edilemedi. Tekrar deneyin.',
-      badImage: 'Bu dosya bir resim degil.'
+      badImage: 'Bu dosya bir resim degil.',
+      certLink: 'Kartim yok - ogrenci belgem ile devam et',
+      certTitle: 'Ogrenci belgesi',
+      certNote: 'Ogrenci Belgesi / Uluslararasi Ogrenci Belgesi belgenizin tamamini, basligiyla birlikte fotograflayin. Adinizi, numaranizi ve ogrenciliginizin aktif oldugunu kontrol etmek icin Google Gemini ile bir kez okuyoruz. Fotograf saklanmaz. Belgede fotografiniz yok ve gerekmiyor: onemli olan adiniz ve ogrenci numaraniz.',
+      certReady: 'Sayfanin tamamini, basligiyla birlikte cerceveye alin ve fotografi cekin.',
+      certReading: 'Belge okunuyor...',
+      certGot: 'Belge okundu:',
+      certReview: 'incelemeye gonderildi'
     }
   };
 
@@ -97,10 +111,22 @@
       '<button type="button" class="btn" id="fiTake">' + t.take + '</button>' +
       '<label class="btn ghost" style="cursor:pointer;margin:0;display:inline-block">' + t.pick +
       '<input type="file" id="fiFile" accept="image/*" style="display:none"></label>' +
-      '</div>';
+      '</div>' +
+      '<button type="button" class="fi-cert-link" id="fiCert" style="margin-top:12px;background:none;border:0;padding:0;color:#7aa7ff;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">' + t.certLink + '</button>';
     form.parentNode.insertBefore(panel, form);
 
     var msg = panel.querySelector('.fi-cmsg');
+    var kind = 'card';
+    var titleEl = panel.querySelector('h3');
+    var noteEl = panel.querySelector('p');
+    // The same step, reading the paper a student gets when the card is lost.
+    panel.querySelector('#fiCert').addEventListener('click', function () {
+      kind = 'certificate';
+      titleEl.textContent = t.certTitle;
+      noteEl.textContent = t.certNote;
+      panel.querySelector('#fiCert').style.display = 'none';
+      msg.textContent = video && video.videoWidth ? t.certReady : t.noCam;
+    });
     var video = panel.querySelector('#fiCam');
     var stream = null;
     var taken = false;
@@ -162,11 +188,11 @@
       c.height = Math.round(h * sc);
       c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
       var data = c.toDataURL('image/jpeg', 0.75);
-      msg.textContent = t.reading;
+      msg.textContent = kind === 'certificate' ? t.certReading : t.reading;
       fetch('/api/card/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: data })
+        body: JSON.stringify({ image: data, kind: kind })
       })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (x) {
@@ -176,10 +202,13 @@
           }
           taken = true;
           stop();
-          var ph = faceCrop(c, x.j.faceBox);
-          if (ph) { try { sessionStorage.setItem('fi-pending-photo', ph); } catch (e) {} }
-          msg.innerHTML = '<b>' + t.got + '</b> ' + esc(x.j.name) + ' &middot; ' + esc(x.j.studentNo) +
-            (x.j.status === 'review' ? ' (' + t.review + ')' : '');
+          // A certificate has no portrait, so nothing is cropped out of it.
+          if (kind !== 'certificate') {
+            var ph = faceCrop(c, x.j.faceBox);
+            if (ph) { try { sessionStorage.setItem('fi-pending-photo', ph); } catch (e) {} }
+          }
+          msg.innerHTML = '<b>' + (kind === 'certificate' ? t.certGot : t.got) + '</b> ' + esc(x.j.name) + ' &middot; ' + esc(x.j.studentNo) +
+            ((x.j.status === 'review') ? ' (' + (kind === 'certificate' ? t.certReview : t.review) + ')' : '');
           panel.querySelector('#fiTake').disabled = true;
           var go = document.createElement('button');
           go.type = 'button';
