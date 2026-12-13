@@ -125,13 +125,20 @@ function certificate(read, ctx) {
   if (db.users.some((u) => u.studentNo === sno && u.verified !== false)) {
     return json(res, 409, { ok: false, reason: 'duplicate', error: 'This student number already has an account', error_tr: 'Bu ogrenci numarasi icin zaten bir hesap var' }), true;
   }
+  // Same bar as the card: a clear read is verified, a partly clear one goes to a
+  // person. The document has no portrait, and nothing here asks for one.
+  const conf = Math.max(0, Math.min(1, Number(read.confidence) || 0));
+  const status = conf >= 0.85 ? 'verified' : conf >= 0.55 ? 'review' : '';
+  if (!status) {
+    return json(res, 422, { ok: false, reason: 'unreadable', error: 'We could not read the certificate clearly. Take another photo in better light.', error_tr: 'Belge net okunamadi. Daha iyi isikta yeni bir fotograf cekin.' }), true;
+  }
   sweep(now);
   const token = crypto.randomBytes(18).toString('hex');
   const rec = {
     name: name,
     studentNo: sno,
-    confidence: Math.max(0, Math.min(1, Number(read.confidence) || 0)),
-    status: 'review',
+    confidence: conf,
+    status: status,
     faceBox: null,
     via: 'certificate',
     faculty: clean(read.faculty),
@@ -141,7 +148,7 @@ function certificate(read, ctx) {
   };
   pend.set(token, rec);
   return json(res, 200, {
-    ok: true, token: token, status: 'review', via: 'certificate',
+    ok: true, token: token, status: status, via: 'certificate',
     name: rec.name, studentNo: rec.studentNo, confidence: rec.confidence, faceBox: null,
     faculty: rec.faculty, department: rec.department, document: rec.document
   }), true;
