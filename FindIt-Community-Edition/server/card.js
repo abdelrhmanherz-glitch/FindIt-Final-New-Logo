@@ -21,12 +21,31 @@ const PROMPT = [
   '- Use an empty string when a field is not visible. Never guess.'
 ].join('\n');
 
-async function vision(image, key) {
+// The same idea for the paper students get when their card is lost: an official
+// Öğrenci Belgesi / Uluslararası Öğrenci Belgesi. It has no portrait, so it can
+// never prove who is holding it; it only proves the enrolment, and every one of
+// these goes to a person for review.
+const CERT_PROMPT = [
+  'You read photos of Turkish university student certificates (Öğrenci Belgesi or Uluslararası Öğrenci Belgesi) and reply with JSON only, no prose.',
+  'Shape: {"isCertificate":boolean,"university":string,"documentTitle":string,"fullName":string,"studentNo":string,"faculty":string,"department":string,"enrolment":string,"confidence":number}',
+  'Rules:',
+  '- isCertificate is true only when the photo is a university enrolment certificate: a headed document with a field table, not a card and not a student ID.',
+  '- university is the institution in the header, exactly as printed (for example "T.C. HİTİT ÜNİVERSİTESİ"). Empty string when not visible.',
+  '- documentTitle is the line next to Konu, for example "Öğrenci Belgesi" or "Uluslararası Öğrenci Belgesi".',
+  '- fullName is Adı and Soyadı together, in Latin letters, in that order.',
+  '- studentNo is the number next to Öğrenci Numarası, digits only.',
+  '- faculty is the Fakülte value, department is the Bölüm/Program value.',
+  '- enrolment is the Öğrencilik Durumu value, exactly as printed (for example "Aktif").',
+  '- confidence is your certainty in fullName and studentNo together, from 0 to 1.',
+  '- Use an empty string when a field is not visible. Never guess.'
+].join('\n');
+
+async function vision(image, key, prompt) {
   const primary = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
   const fallback = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
   const plan = [primary, primary, fallback];
   const payload = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: PROMPT }, { inline_data: { mime_type: image.mime, data: image.data } }] }],
+    contents: [{ role: 'user', parts: [{ text: prompt || PROMPT }, { inline_data: { mime_type: image.mime, data: image.data } }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json' }
   });
   let last = '';
@@ -77,6 +96,57 @@ function box(v) {
   return { x: x, y: y, w: w, h: h };
 }
 
+// Rules for a certificate: Hitit, an active enrolment, a readable name and a
+// student number that has no account yet. It always lands in review, whatever the
+// confidence, because a paper with no portrait cannot prove who uploaded it.
+function certificate(read, ctx) {
+  const { db, json, res, crypto, clean, now } = ctx;
+  if (!read || read.isCertificate !== true) {
+    return json(res, 422, { ok: false, reason: 'not_certificate', error: 'That does not look like a university student certificate. Photograph the whole page, including the header, and try again.', error_tr: 'Bu bir universite ogrenci belgesine benzemiyor. Baslik dahil tum sayfayi cekip tekrar deneyin.' }), true;
+  }
+  const uni = clean(read.university);
+  const uniKey = uni.replace(/İ/g, 'i').replace(/I/g, 'i').replace(/ı/g, 'i').toLowerCase();
+  if (!/hitit/.test(uniKey)) {
+    return json(res, 422, { ok: false, reason: 'not_hitit', university: uni, error: 'That is not a Hitit University document. Use your Hitit Üniversitesi certificate.' + (uni ? ' We read: ' + uni + '.' : ''), error_tr: 'Bu bir Hitit Universitesi belgesi degil. Hitit Universitesi belgenizi kullanin.' + (uni ? ' Okunan: ' + uni + '.' : '') }), true;
+  }
+  const enrolment = clean(read.enrolment);
+  const active = /aktif|active/i.test(enrolment) && !/pasif|passive|inactive|izinli|kayit sil/i.test(enrolment);
+  if (!active) {
+    return json(res, 422, { ok: false, reason: 'not_active', enrolment: enrolment, error: 'This certificate does not show an active enrolment.' + (enrolment ? ' We read: ' + enrolment + '.' : ''), error_tr: 'Bu belgede aktif ogrencilik gorunmuyor.' + (enrolment ? ' Okunan: ' + enrolment + '.' : '') }), true;
+  }
+  const name = clean(read.fullName);
+  const sno = String(read.studentNo || '').replace(/[^0-9]/g, '');
+  if (name.length < 3 || !sno) {
+    return json(res, 422, { ok: false, reason: 'unreadable', error: 'We could not read the name and student number. Move closer and keep the page flat, then try again.', error_tr: 'Isim ve ogrenci numarasi okunamadi. Daha yakina gelin, sayfayi duz tutun ve tekrar deneyin.' }), true;
+  }
+  if (!/^2[0-9]{8}$/.test(sno)) {
+    return json(res, 422, { ok: false, reason: 'bad_number', read: sno, error: 'The student number on the certificate must be 9 digits starting with 2. We read ' + sno + '.', error_tr: 'Belgedeki ogrenci numarasi 2 ile baslayan 9 haneli olmali. Okunan: ' + sno + '.' }), true;
+  }
+  if (db.users.some((u) => u.studentNo === sno && u.verified !== false)) {
+    return json(res, 409, { ok: false, reason: 'duplicate', error: 'This student number already has an account', error_tr: 'Bu ogrenci numarasi icin zaten bir hesap var' }), true;
+  }
+  sweep(now);
+  const token = crypto.randomBytes(18).toString('hex');
+  const rec = {
+    name: name,
+    studentNo: sno,
+    confidence: Math.max(0, Math.min(1, Number(read.confidence) || 0)),
+    status: 'review',
+    faceBox: null,
+    via: 'certificate',
+    faculty: clean(read.faculty),
+    department: clean(read.department),
+    document: clean(read.documentTitle),
+    exp: now + 900000
+  };
+  pend.set(token, rec);
+  return json(res, 200, {
+    ok: true, token: token, status: 'review', via: 'certificate',
+    name: rec.name, studentNo: rec.studentNo, confidence: rec.confidence, faceBox: null,
+    faculty: rec.faculty, department: rec.department, document: rec.document
+  }), true;
+}
+
 const hits = new Map();
 // One card read is one Gemini vision call, so the cap stays. It is counted per
 // client and only when a real read is about to happen, so a wrong or oversized
@@ -119,13 +189,16 @@ module.exports = async function (route, req, res, db, h) {
       }), true;
     }
 
+    const cert = String(b.kind || '') === 'certificate';
     let read;
     try {
-      read = await vision({ mime: 'image/' + (m[1] === 'jpg' ? 'jpeg' : m[1]), data: m[2] }, key);
+      read = await vision({ mime: 'image/' + (m[1] === 'jpg' ? 'jpeg' : m[1]), data: m[2] }, key, cert ? CERT_PROMPT : PROMPT);
     } catch (e) {
       console.error('Card read failed:', e.message);
       return json(res, 502, { ok: false, reason: 'busy', error: 'The card check is busy. Try again in a minute.', error_tr: 'Kart kontrolü şu an yoğun. Bir dakika sonra tekrar deneyin.' }), true;
     }
+
+    if (cert) return certificate(read, { db, json, res, crypto, clean, now });
 
     if (!read || read.isStudentCard !== true) {
       return json(res, 422, { ok: false, reason: 'not_card', error: 'That does not look like a student card. Hold the front of the card in the frame and try again.', error_tr: 'Bu bir öğrenci kartına benzemiyor. Kartın ön yüzünü çerçeveye alıp tekrar deneyin.' }), true;
