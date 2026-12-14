@@ -5,7 +5,7 @@ var SOCIAL_LINKS = [
   { name: "Instagram", url: "https://www.instagram.com/findit_hitit/" },
   { name: "X", url: "https://x.com/findit_hitit" },
   { name: "Facebook", url: "https://www.facebook.com/findit.hitit" },
-  { name: "WhatsApp", url: "https://wa.me/905000000000" },
+  { name: "WhatsApp", url: "https://wa.me/905369197737" },
   { name: "LinkedIn", url: "https://www.linkedin.com/company/findit-hitit" },
   { name: "YouTube", url: "https://www.youtube.com/@findit-hitit" }
 ];
