@@ -2,7 +2,7 @@
 /* To change a link: replace the URL between the quotes. */
 /* To hide one: put // at the start of its line. */
 var SOCIAL_LINKS = [
-  { name: "Instagram", url: "https://www.instagram.com/findit.hitit" },
+  { name: "Instagram", url: "https://www.instagram.com/findit_hitit/" },
   { name: "X", url: "https://x.com/findit_hitit" },
   { name: "Facebook", url: "https://www.facebook.com/findit.hitit" },
   { name: "WhatsApp", url: "https://wa.me/905000000000" },
