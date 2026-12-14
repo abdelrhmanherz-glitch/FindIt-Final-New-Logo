@@ -31,7 +31,7 @@ function dataUrl(image) {
 
 const PROMPT = 'Look at this photo of a lost or found item on a Turkish university campus. Decide whether it shows the owner\'s identity, and reply with JSON only.\n' +
   'Identity means one of these two things:\n' +
-  '1. A university student card (ogrenci karti) is visible: read the student number and the name printed on it.\n' +
+  '1. A university student card (ogrenci karti) or a university student certificate (ogrenci belgesi / uluslararasi ogrenci belgesi) is visible: read the student number and the name printed on it.\n' +
   '2. A person\'s name is printed, written or engraved on the item itself, on a keychain, tag, label, bracelet, notebook cover or card holder.\n' +
   'Ignore brand names, shop names, model numbers, phone numbers, dates, "FindIt", the campus name, and any name that belongs to a company or a product. Ignore the faces of any people. Do not describe anything else in the photo.\n' +
   'Reply only as JSON: {"hasIdentity": true or false, "source": "card" or "printed_name" or "", "studentNo": "<digits only, empty when there is none>", "nameAsPrinted": "<the name exactly as printed, empty when there is none>", "nameLatin": "<the same name written in Latin letters the way a Turkish record would spell it, empty when the name is already Latin or there is no name>", "confidence": <0 to 1>}\n' +
@@ -207,6 +207,7 @@ async function afterItemSaved(db, save, crypto, activity, item) {
     if (!read) {
       db.idReads[item.id] = { at: new Date().toISOString(), found: false };
       save(db);
+      if (activity) activity(db, null, 'Identity read', (item.title || '') + ' - nothing readable');
       return;
     }
     const hit = bestMember(db, read, item.owner);
