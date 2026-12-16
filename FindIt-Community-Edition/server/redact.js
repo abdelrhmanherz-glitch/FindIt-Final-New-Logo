@@ -139,7 +139,7 @@ async function read(image, key, dims) {
       if (!json) continue;
       const out = JSON.parse(json[0]);
       const isCard = out.isCard === true;
-      return { isCard, boxes: readBoxes(out, dims), raw: text.slice(0, 400) };
+      return { isCard, boxes: readBoxes(out, dims) };
     } catch (e) {
       /* try the next model */
     } finally { clearTimeout(timer); }
@@ -185,11 +185,10 @@ module.exports = async function (route, req, res, db, h) {
     if (!out) return json(res, 200, { ok: false, reason: 'busy', boxes: [] }), true;
 
     // A card we could not read a number off still gets its number strip covered.
-    const dbg = b.debug === true ? { raw: out.raw } : {};
     if (out.isCard && !out.boxes.length) {
-      return json(res, 200, Object.assign({ ok: true, isCard: true, fallback: true, boxes: [{ x: 0.03, y: 0.58, w: 0.94, h: 0.26 }] }, dbg)), true;
+      return json(res, 200, { ok: true, isCard: true, fallback: true, boxes: [{ x: 0.03, y: 0.58, w: 0.94, h: 0.26 }] }), true;
     }
-    return json(res, 200, Object.assign({ ok: true, isCard: out.isCard, fallback: false, boxes: out.boxes }, dbg)), true;
+    return json(res, 200, { ok: true, isCard: out.isCard, fallback: false, boxes: out.boxes }), true;
   }
   return false;
 };
