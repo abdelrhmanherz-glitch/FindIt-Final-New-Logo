@@ -23,11 +23,12 @@ function models() {
 const PROMPT =
   'One photo taken on a Turkish university campus, about to be published on a lost-and-found board. Two jobs.\n' +
   '1) Say whether the photo shows an identity document: a student card, ID card, driving licence, residence permit, passport data page or any similar card carrying printed personal details.\n' +
-  '2) Find every printed long number on the photo: a student number, a Turkish national ID number (11 digits), a document or serial number, or any run of 5 or more digits. A label next to the digits does not matter; the digits themselves do.\n' +
-  'Reply with JSON only, no other text: {"isCard": true or false, "boxes": [{"x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0}]}\n' +
-  'Each box must tightly cover one number, with a small margin around the digits. x, y, w and h are fractions of the image width and height from 0 to 1, with the origin at the top left. Give at most 6 boxes.\n' +
-  'An ordinary photo of a laptop, a phone, a bag, keys, a bottle, clothing or a room has no numbers: answer {"isCard": false, "boxes": []} and nothing else. Never box text that is not a number.\n' +
-  'If it is a card but you cannot make out any number, answer isCard true with an empty boxes list.';
+  '2) Locate every printed long number on the photo: a student number, a Turkish national ID number, a document or serial number, or any run of 5 or more digits. Small print counts too: look beside labels such as OGRENCI NO, OGRENCI NUMARASI, No, TCKN, ID NO, SERI NO, and along the bottom or back of the card.\n' +
+  'Never write the digits themselves anywhere in your answer. Only give their boxes.\n' +
+  'Reply with JSON only, no other text, in exactly this shape: {"isCard": true, "boxes": [{"x": 0.1, "y": 0.6, "w": 0.2, "h": 0.05}]}\n' +
+  'Each box tightly covers one number, with a small margin around the digits. x, y, w and h are fractions of the image width and height from 0 to 1, origin at the top left. At most 6 boxes.\n' +
+  'An ordinary photo of a laptop, a phone, a bag, keys, a bottle, clothing or a room has no numbers: answer {"isCard": false, "boxes": []}. Never box text that is not a number.\n' +
+  'If it is a card but you truly cannot find any number on it, answer {"isCard": true, "boxes": []}.';
 
 const hits = new Map();
 
@@ -42,6 +43,34 @@ function clampBox(b) {
   return { x: round(nx), y: round(ny), w: round(nw), h: round(nh) };
 }
 function round(n) { return Math.round(n * 10000) / 10000; }
+
+function readBoxes(out) {
+  // The model is asked for {x,y,w,h} in 0..1, but the same family of models also
+  // answers with pixel-ish 0..1000 corners or with [ymin, xmin, ymax, xmax], so
+  // every shape it is known to use is accepted here instead of losing the box.
+  const list = [];
+  const push = (x1, y1, x2, y2) => {
+    const b = clampBox({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+    if (b) list.push(b);
+  };
+  const arr = Array.isArray(out.boxes) ? out.boxes
+    : Array.isArray(out.box_2d) ? [out.box_2d]
+    : Array.isArray(out.box) ? out.box : [];
+  arr.forEach((b) => {
+    if (Array.isArray(b) && b.length === 4) {
+      const v = b.map(Number);
+      if (v.some((n) => !Number.isFinite(n))) return;
+      const scale = Math.max.apply(null, v) > 1.001 ? 1000 : 1;
+      push(v[1] / scale, v[0] / scale, v[3] / scale, v[2] / scale);
+      return;
+    }
+    if (!b || typeof b !== 'object') return;
+    if (b.w != null && b.h != null) { push(Number(b.x), Number(b.y), Number(b.x) + Number(b.w), Number(b.y) + Number(b.h)); return; }
+    if (b.x1 != null) { push(Number(b.x1), Number(b.y1), Number(b.x2), Number(b.y2)); return; }
+    if (b.xmin != null) { push(Number(b.xmin), Number(b.ymin), Number(b.xmax), Number(b.ymax)); }
+  });
+  return list.slice(0, MAX_BOXES);
+}
 
 async function read(image, key) {
   const payload = JSON.stringify({
@@ -65,8 +94,7 @@ async function read(image, key) {
       if (!json) continue;
       const out = JSON.parse(json[0]);
       const isCard = out.isCard === true;
-      const boxes = (Array.isArray(out.boxes) ? out.boxes : []).map(clampBox).filter(Boolean).slice(0, MAX_BOXES);
-      return { isCard, boxes };
+      return { isCard, boxes: readBoxes(out), raw: text.slice(0, 400) };
     } catch (e) {
       /* try the next model */
     } finally { clearTimeout(timer); }
@@ -111,10 +139,11 @@ module.exports = async function (route, req, res, db, h) {
     if (!out) return json(res, 200, { ok: false, reason: 'busy', boxes: [] }), true;
 
     // A card we could not read a number off still gets its number strip covered.
+    const dbg = b.debug === true ? { raw: out.raw } : {};
     if (out.isCard && !out.boxes.length) {
-      return json(res, 200, { ok: true, isCard: true, fallback: true, boxes: [{ x: 0.03, y: 0.58, w: 0.94, h: 0.26 }] }), true;
+      return json(res, 200, Object.assign({ ok: true, isCard: true, fallback: true, boxes: [{ x: 0.03, y: 0.58, w: 0.94, h: 0.26 }] }, dbg)), true;
     }
-    return json(res, 200, { ok: true, isCard: out.isCard, fallback: false, boxes: out.boxes }), true;
+    return json(res, 200, Object.assign({ ok: true, isCard: out.isCard, fallback: false, boxes: out.boxes }, dbg)), true;
   }
   return false;
 };
