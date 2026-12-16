@@ -26,7 +26,7 @@ const PROMPT =
   '2) Locate every printed long number on the photo: a student number, a Turkish national ID number, a document or serial number, or any run of 5 or more digits. Small print counts too: look beside labels such as OGRENCI NO, OGRENCI NUMARASI, No, TCKN, ID NO, SERI NO, and along the bottom or back of the card.\n' +
   'Never write the digits themselves anywhere in your answer. Only give their boxes.\n' +
   'Reply with JSON only, no other text, in exactly this shape: {"isCard": true, "boxes": [{"x": 0.1, "y": 0.6, "w": 0.2, "h": 0.05}]}\n' +
-  'Each box tightly covers one number, with a small margin around the digits. x, y, w and h are fractions of the image width and height from 0 to 1, origin at the top left. At most 6 boxes.\n' +
+  'Give the boxes as whole numbers on a 0 to 1000 grid of the image width and height, origin at the top left corner, so a number in the middle is around x 500, y 500. Each box tightly covers one number, with a small margin around the digits. At most 6 boxes.\n' +
   'An ordinary photo of a laptop, a phone, a bag, keys, a bottle, clothing or a room has no numbers: answer {"isCard": false, "boxes": []}. Never box text that is not a number.\n' +
   'If it is a card but you truly cannot find any number on it, answer {"isCard": true, "boxes": []}.';
 
@@ -44,35 +44,80 @@ function clampBox(b) {
 }
 function round(n) { return Math.round(n * 10000) / 10000; }
 
-function readBoxes(out) {
+// The photo's own size, read from the JPEG header, so a box the model gives in
+// pixels can be turned into fractions.
+function jpegSize(buf) {
+  try {
+    if (buf.length < 4 || buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xFF) { i++; continue; }
+      const marker = buf[i + 1];
+      if (marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { i += 2; continue; }
+      const len = buf.readUInt16BE(i + 2);
+      const isSof = marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC;
+      if (isSof) {
+        const h = buf.readUInt16BE(i + 5), w = buf.readUInt16BE(i + 7);
+        if (w > 0 && h > 0) return { w, h };
+        return null;
+      }
+      i += 2 + len;
+    }
+  } catch (e) { /* not a jpeg we can measure */ }
+  return null;
+}
+
+function readBoxes(out, dims) {
   // The model is asked for {x,y,w,h} in 0..1, but the same family of models also
   // answers with pixel-ish 0..1000 corners or with [ymin, xmin, ymax, xmax], so
   // every shape it is known to use is accepted here instead of losing the box.
   const list = [];
   const push = (x1, y1, x2, y2) => {
     const b = clampBox({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
-    if (b) list.push(b);
+    if (!b) return;
+    // A box drawn exactly on the digits can leave the top of a digit showing, so
+    // every box is grown a little: 6% sideways, 35% up and down.
+    const mx = Math.max(0.006, b.w * 0.06), my = Math.max(0.012, b.h * 0.35);
+    list.push(clampBox({ x: b.x - mx, y: b.y - my, w: b.w + 2 * mx, h: b.h + 2 * my }) || b);
   };
   const arr = Array.isArray(out.boxes) ? out.boxes
     : Array.isArray(out.box_2d) ? [out.box_2d]
     : Array.isArray(out.box) ? out.box : [];
+  // Fractions (0..1), pixels of this photo, or the 0..1000 grid some models use:
+  // decide once from the largest number in the answer.
+  const biggest = (v) => Math.max.apply(null, v.map((n) => Math.abs(n)));
+  const scaleFor = (v) => {
+    const m = biggest(v);
+    if (m <= 1.001) return 1;      // already fractions
+    if (m <= 1000.5) return 1000;  // the 0..1000 grid the prompt asks for
+    return 0;                      // raw pixels of this photo
+  };
+  const fix = (v) => {
+    const s = scaleFor(v);
+    if (s === 0) return v.map((n, i) => n / (i % 2 === 0 ? dims.w : dims.h));
+    return v.map((n) => n / s);
+  };
   arr.forEach((b) => {
     if (Array.isArray(b) && b.length === 4) {
       const v = b.map(Number);
       if (v.some((n) => !Number.isFinite(n))) return;
-      const scale = Math.max.apply(null, v) > 1.001 ? 1000 : 1;
-      push(v[1] / scale, v[0] / scale, v[3] / scale, v[2] / scale);
+      const f = fix(v);
+      push(f[1], f[0], f[3], f[2]);
       return;
     }
     if (!b || typeof b !== 'object') return;
-    if (b.w != null && b.h != null) { push(Number(b.x), Number(b.y), Number(b.x) + Number(b.w), Number(b.y) + Number(b.h)); return; }
-    if (b.x1 != null) { push(Number(b.x1), Number(b.y1), Number(b.x2), Number(b.y2)); return; }
-    if (b.xmin != null) { push(Number(b.xmin), Number(b.ymin), Number(b.xmax), Number(b.ymax)); }
+    if (b.w != null && b.h != null) {
+      const f = fix([Number(b.x), Number(b.y), Number(b.x) + Number(b.w), Number(b.y) + Number(b.h)]);
+      push(f[0], f[1], f[2], f[3]);
+      return;
+    }
+    if (b.x1 != null) { const f = fix([Number(b.x1), Number(b.y1), Number(b.x2), Number(b.y2)]); push(f[0], f[1], f[2], f[3]); return; }
+    if (b.xmin != null) { const f = fix([Number(b.xmin), Number(b.ymin), Number(b.xmax), Number(b.ymax)]); push(f[0], f[1], f[2], f[3]); }
   });
   return list.slice(0, MAX_BOXES);
 }
 
-async function read(image, key) {
+async function read(image, key, dims) {
   const payload = JSON.stringify({
     contents: [{ role: 'user', parts: [{ text: PROMPT }, { inlineData: image }] }],
     generationConfig: { maxOutputTokens: 300, temperature: 0, responseMimeType: 'application/json' }
@@ -94,7 +139,7 @@ async function read(image, key) {
       if (!json) continue;
       const out = JSON.parse(json[0]);
       const isCard = out.isCard === true;
-      return { isCard, boxes: readBoxes(out), raw: text.slice(0, 400) };
+      return { isCard, boxes: readBoxes(out, dims), raw: text.slice(0, 400) };
     } catch (e) {
       /* try the next model */
     } finally { clearTimeout(timer); }
@@ -129,9 +174,10 @@ module.exports = async function (route, req, res, db, h) {
     hits.set(ip, rec);
     if (rec.c > LIMIT) return json(res, 200, { ok: false, reason: 'rate', boxes: [] }), true;
 
+    const dims = m[1] === 'png' ? null : jpegSize(Buffer.from(m[2], 'base64'));
     let out;
     try {
-      out = await read({ mimeType: m[1] === 'jpg' ? 'image/jpeg' : 'image/' + m[1], data: m[2] }, key);
+      out = await read({ mimeType: m[1] === 'jpg' ? 'image/jpeg' : 'image/' + m[1], data: m[2] }, key, dims);
     } catch (e) {
       console.error('redact read failed', e && e.message);
       out = null;
