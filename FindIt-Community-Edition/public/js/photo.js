@@ -1,18 +1,28 @@
 (function(){
-var photo=null,images={};
+var photo=null,images={},busy=false,waiting=[];
 var origFetch=window.fetch.bind(window);
+function release(){var q=waiting;waiting=[];q.forEach(function(f){try{f()}catch(e){}}) }
 window.fetch=function(url,opts){
  opts=opts||{};
  var isItems=typeof url==='string'&&url==='/api/items'||typeof url==='string'&&url==='/api/items/';
  var isPost=typeof url==='string'&&url.indexOf('/api/items')===0&&(opts.method||'GET').toUpperCase()==='POST'&&url.replace(/\/$/,'')==='/api/items';
- if(isPost&&photo){try{var b=JSON.parse(opts.body);b.image=photo;opts=Object.assign({},opts,{body:JSON.stringify(b)})}catch(e){}}
- var p=origFetch(url,opts);
- if(typeof url==='string'&&url.indexOf('/api/')===0){p.then(function(r){return r.clone().json()}).then(function(d){
-  if(Array.isArray(d)){d.forEach(function(x){if(x&&x.id&&x.image)images[x.id]=x.image})}
-  if(isPost){photo=null}
-  decorate();
- }).catch(function(){})}
- return p;
+ // The photo is still being prepared (its numbers may be getting covered), so the
+ // publish waits for it instead of going out without the picture.
+ if(isPost&&!photo&&busy){
+  return new Promise(function(resolve,reject){waiting.push(function(){send().then(resolve,reject)})});
+ }
+ return send();
+ function send(){
+  var o=opts;
+  if(isPost&&photo){try{var b=JSON.parse(o.body);b.image=photo;o=Object.assign({},o,{body:JSON.stringify(b)})}catch(e){}}
+  var p=origFetch(url,o);
+  if(typeof url==='string'&&url.indexOf('/api/')===0){p.then(function(r){return r.clone().json()}).then(function(d){
+   if(Array.isArray(d)){d.forEach(function(x){if(x&&x.id&&x.image)images[x.id]=x.image})}
+   if(isPost){photo=null}
+   decorate();
+  }).catch(function(){})}
+  return p;
+ }
 };
 // --- the photo's own GPS position -------------------------------------------------
 // A phone writes where it was standing into the photo's EXIF header. We read that
@@ -82,9 +92,14 @@ function compress(file,cb){
   var max=800,w=img.width,h=img.height,s=Math.min(1,max/Math.max(w,h));
   var c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  var q=0.75,out=c.toDataURL('image/jpeg',q);
-  while(out.length>600000&&q>0.3){q-=0.1;out=c.toDataURL('image/jpeg',q)}
-  cb(out.length>600000?null:out)};
+  function finish(){
+   var q=0.75,out=c.toDataURL('image/jpeg',q);
+   while(out.length>600000&&q>0.3){q-=0.1;out=c.toDataURL('image/jpeg',q)}
+   cb(out.length>600000?null:out);
+  }
+  // A student number on the picture is painted over here, in this browser, before
+  // the photo is encoded and sent. A normal photo comes back untouched.
+  if(window.FiRedact){window.FiRedact(c,function(){finish()})}else{finish()}};
   img.onerror=function(){cb(null)};img.src=fr.result};
  fr.readAsDataURL(file);
 }
@@ -179,9 +194,11 @@ function addInput(){
    };
    rd.readAsArrayBuffer(f);
   }catch(err){}
+  busy=true;
   compress(f,function(d){
-   if(!d){photo=null;pv.style.display='none';clearBtn.style.display='none';e.target.value='';alert(TXT[lang()].tooBig);return}
-   photo=d;pv.src=d;pv.style.display='block';clearBtn.style.display='inline-flex'});
+   busy=false;
+   if(!d){photo=null;pv.style.display='none';clearBtn.style.display='none';e.target.value='';release();alert(TXT[lang()].tooBig);return}
+   photo=d;pv.src=d;pv.style.display='block';clearBtn.style.display='inline-flex';release()});
   e.target.value='';
  }
  // Once he types in the location field it is his, and no photo may replace it.
@@ -225,9 +242,11 @@ function guestPhotoField(){
  var prev=wrap.querySelector('#guestPhotoPrev');
  function take(file){
   if(!file)return; prev.textContent='Yükleniyor…';
+  busy=true;
   compress(file,function(data){
-   if(!data){prev.textContent='Fotoğraf çok büyük, başka bir tane seçin.';return}
-   photo=data; prev.innerHTML='<img src="'+data+'" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;vertical-align:middle"> Fotoğraf eklendi ✓';
+   busy=false;
+   if(!data){prev.textContent='Fotoğraf çok büyük, başka bir tane seçin.';release();return}
+   photo=data; release(); prev.innerHTML='<img src="'+data+'" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;vertical-align:middle"> Fotoğraf eklendi ✓';
   });
  }
  var cam=wrap.querySelector('#guestPhotoCam'),gal=wrap.querySelector('#guestPhotoGal');
