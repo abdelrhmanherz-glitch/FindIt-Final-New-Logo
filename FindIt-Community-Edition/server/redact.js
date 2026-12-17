@@ -33,6 +33,17 @@ const PROMPT =
   'An ordinary photo of a laptop, a phone, a bag, keys, a bottle, clothing or a room has no numbers: answer {"isCard": false, "boxes": []}. Never box text that is not a number.\n' +
   'If it is a card but you truly cannot find any number on it, answer {"isCard": true, "boxes": []}.';
 
+// A second, narrower look that only hunts for digits. It runs beside the first
+// one, so a photo costs the same wall time, and its boxes are merged in: two
+// independent readings are far harder to fool than one, and a card whose number
+// the first pass missed still gets covered.
+const DIGIT_PROMPT =
+  'One photo taken on a Turkish university campus, about to be published on a lost-and-found board. Your only job: find every printed run of 5 or more digits anywhere in the picture.\n' +
+  'Look at a card, a document, a licence, a residence permit or a student card if one is visible, and at labels such as OGRENCI NO, No, TCKN, ID NO, SERI NO, and at the small print along the edges and the back of a card. The number may be printed vertically, sideways or upside down, and it may be split across a line break.\n' +
+  'Never write the digits themselves. Reply with JSON only: {"isCard": true or false, "boxes": [{"x": 0.1, "y": 0.6, "w": 0.2, "h": 0.05}]}\n' +
+  'Give the boxes as whole numbers on a 0 to 1000 grid of the image width and height, origin at the top left, exactly as the image is shown to you. One box per run of digits, tightly around the digits with a small margin. At most 6 boxes.\n' +
+  'A photo of a laptop, a phone, a bag, keys, a bottle, clothing or a room has no such numbers: answer {"isCard": false, "boxes": []}.';
+
 const hits = new Map();
 
 function clampBox(b) {
@@ -120,9 +131,9 @@ function readBoxes(out, dims) {
   return list.slice(0, MAX_BOXES);
 }
 
-async function read(image, key, dims) {
+async function read(image, key, dims, prompt) {
   const payload = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: PROMPT }, { inlineData: image }] }],
+    contents: [{ role: 'user', parts: [{ text: prompt || PROMPT }, { inlineData: image }] }],
     generationConfig: { maxOutputTokens: 300, temperature: 0, responseMimeType: 'application/json' }
   });
   const plan = models();
@@ -155,6 +166,31 @@ async function read(image, key, dims) {
   return null;
 }
 
+// Two readings of the same photo, combined. A card found by either counts as a
+// card, and every box from either is kept, so a number one pass missed is still
+// covered by the other.
+function merge(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const boxes = [];
+  const add = (list) => (list || []).forEach((box) => {
+    if (!box) return;
+    const dup = boxes.some((x) => Math.abs(x.x - box.x) < 0.02 && Math.abs(x.y - box.y) < 0.02 && Math.abs(x.w - box.w) < 0.03);
+    if (!dup) boxes.push(box);
+  });
+  add(a.boxes);
+  add(b.boxes);
+  const area = a.area && b.area
+    ? (a.area.w * a.area.h >= b.area.w * b.area.h ? a.area : b.area)
+    : (a.area || b.area);
+  return {
+    isCard: a.isCard || b.isCard,
+    boxes: boxes.slice(0, MAX_BOXES),
+    area,
+    rotation: a.rotation || b.rotation || 0
+  };
+}
+
 module.exports = async function (route, req, res, db, h) {
   const { json, body, auth } = h;
 
@@ -183,9 +219,14 @@ module.exports = async function (route, req, res, db, h) {
     if (rec.c > LIMIT) return json(res, 200, { ok: false, reason: 'rate', boxes: [] }), true;
 
     const dims = m[1] === 'png' ? null : jpegSize(Buffer.from(m[2], 'base64'));
+    const inline = { mimeType: m[1] === 'jpg' ? 'image/jpeg' : 'image/' + m[1], data: m[2] };
     let out;
     try {
-      out = await read({ mimeType: m[1] === 'jpg' ? 'image/jpeg' : 'image/' + m[1], data: m[2] }, key, dims);
+      const both = await Promise.all([
+        read(inline, key, dims).catch(() => null),
+        read(inline, key, dims, DIGIT_PROMPT).catch(() => null)
+      ]);
+      out = merge(both[0], both[1]);
     } catch (e) {
       console.error('redact read failed', e && e.message);
       out = null;
