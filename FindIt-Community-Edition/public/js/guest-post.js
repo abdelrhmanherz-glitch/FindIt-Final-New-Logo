@@ -17,6 +17,18 @@
     for (const room of rooms) form.elements.contactRoom.add(new Option(room.tr, room.id));
     ready = true; paint();
   }).catch(() => { status.textContent = 'Bağlantı doğrulanamadı. QR kodunu yeniden okutun.'; });
+  let redactReady = null;
+  function loadRedact() {
+    if (window.FiRedact) return Promise.resolve();
+    if (!redactReady) redactReady = new Promise(done => {
+      const script = document.createElement('script');
+      script.src = '/js/redact.js';
+      script.onload = () => done();
+      script.onerror = () => done();
+      document.head.appendChild(script);
+    });
+    return redactReady;
+  }
   async function resize(file) {
     if (file.size > 20 * 1024 * 1024) throw Error('Fotoğraf en fazla 20 MB olabilir.');
     const url = URL.createObjectURL(file);
@@ -29,6 +41,12 @@
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // A number printed on a card is covered here, before the photo is encoded,
+      // exactly as on the main form. The script is loaded from here so the desk's
+      // page needs no other change. It never blocks the post: any failure and the
+      // photo goes up as it is.
+      await loadRedact();
+      if (window.FiRedact) await new Promise(done => window.FiRedact(canvas, done));
       for (let quality = .75; quality >= .29; quality -= .1) {
         const result = canvas.toDataURL('image/jpeg', quality);
         if (result.length < 600000) return result;
