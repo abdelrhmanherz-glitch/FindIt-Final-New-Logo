@@ -25,8 +25,11 @@ const PROMPT =
   '1) Say whether the photo shows an identity document: a student card, ID card, driving licence, residence permit, passport data page or any similar card carrying printed personal details.\n' +
   '2) Locate every printed long number on the photo: a student number, a Turkish national ID number, a document or serial number, or any run of 5 or more digits. Small print counts too: look beside labels such as OGRENCI NO, OGRENCI NUMARASI, No, TCKN, ID NO, SERI NO, and along the bottom or back of the card.\n' +
   'Never write the digits themselves anywhere in your answer. Only give their boxes.\n' +
-  'Reply with JSON only, no other text, in exactly this shape: {"isCard": true, "boxes": [{"x": 0.1, "y": 0.6, "w": 0.2, "h": 0.05}]}\n' +
+  'Reply with JSON only, no other text, in exactly this shape: {"isCard": true, "boxes": [{"x": 0.1, "y": 0.6, "w": 0.2, "h": 0.05}], "numbersArea": {"x": 0.05, "y": 0.55, "w": 0.9, "h": 0.2}}\n' +
   'Give the boxes as whole numbers on a 0 to 1000 grid of the image width and height, origin at the top left corner, so a number in the middle is around x 500, y 500. Each box tightly covers one number, with a small margin around the digits. At most 6 boxes.\n' +
+  'The photo may be rotated: a card can lie sideways or upside down. Answer in the image\'s own coordinates exactly as you see it, never in the coordinates it would have if it were upright.\n' +
+  'A number printed along a card may run vertically, and a long number may be split across a line break. Cover the entire run of digits with one box, not only the part you read first.\n' +
+  'Also give one box around the whole block where the numbers sit, all of them together, as "numbersArea", and say how far the card is rotated from upright as "rotation", one of 0, 90, 180 or 270 degrees clockwise.\n' +
   'An ordinary photo of a laptop, a phone, a bag, keys, a bottle, clothing or a room has no numbers: answer {"isCard": false, "boxes": []}. Never box text that is not a number.\n' +
   'If it is a card but you truly cannot find any number on it, answer {"isCard": true, "boxes": []}.';
 
@@ -139,7 +142,12 @@ async function read(image, key, dims) {
       if (!json) continue;
       const out = JSON.parse(json[0]);
       const isCard = out.isCard === true;
-      return { isCard, boxes: readBoxes(out, dims) };
+      const rotation = Number(out.rotation);
+      // The block that holds every number, used when a single box cannot be trusted
+      // (a sideways card, a number running along the edge) so that no digits are
+      // ever left showing.
+      const area = out.numbersArea ? (readBoxes({ boxes: [out.numbersArea] }, dims)[0] || null) : null;
+      return { isCard, boxes: readBoxes(out, dims), area, rotation: [0, 90, 180, 270].includes(rotation) ? rotation : 0 };
     } catch (e) {
       /* try the next model */
     } finally { clearTimeout(timer); }
@@ -184,11 +192,30 @@ module.exports = async function (route, req, res, db, h) {
     }
     if (!out) return json(res, 200, { ok: false, reason: 'busy', boxes: [] }), true;
 
-    // A card we could not read a number off still gets its number strip covered.
+    // The number block the model marked, when it is a believable size for a card.
+    const area = out.area && out.area.w * out.area.h <= 0.45 ? out.area : null;
+    const inside = (small, big) => big && small &&
+      small.x >= big.x - 0.02 && small.y >= big.y - 0.02 &&
+      small.x + small.w <= big.x + big.w + 0.02 && small.y + small.h <= big.y + big.h + 0.02;
+
+    // A card we could not read a single number off still gets its number strip
+    // covered: the model's own block when it gave one, otherwise the strip in the
+    // card's own direction, so a sideways card is covered sideways.
     if (out.isCard && !out.boxes.length) {
-      return json(res, 200, { ok: true, isCard: true, fallback: true, boxes: [{ x: 0.03, y: 0.58, w: 0.94, h: 0.26 }] }), true;
+      const strip = area || (out.rotation === 90 || out.rotation === 270
+        ? { x: 0.58, y: 0.03, w: 0.26, h: 0.94 }
+        : { x: 0.03, y: 0.58, w: 0.94, h: 0.26 });
+      return json(res, 200, { ok: true, isCard: true, fallback: true, boxes: [strip] }), true;
     }
-    return json(res, 200, { ok: true, isCard: out.isCard, fallback: false, boxes: out.boxes }), true;
+
+    // Boxes that sit inside the block the model marked are widened to the block
+    // itself: one box on a card whose numbers run in a column is exactly how the
+    // digits below it stayed readable.
+    let boxes = out.boxes;
+    if (out.isCard && area && boxes.length && boxes.every((b) => inside(b, area))) {
+      boxes = boxes.concat([area]);
+    }
+    return json(res, 200, { ok: true, isCard: out.isCard, fallback: false, boxes }), true;
   }
   return false;
 };

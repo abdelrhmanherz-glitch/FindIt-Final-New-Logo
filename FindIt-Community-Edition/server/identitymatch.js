@@ -31,11 +31,13 @@ function dataUrl(image) {
 
 const PROMPT = 'Look at this photo of a lost or found item on a Turkish university campus. Decide whether it shows the owner\'s identity, and reply with JSON only.\n' +
   'Identity means one of these two things:\n' +
-  '1. A university student card (ogrenci karti) or a university student certificate (ogrenci belgesi / uluslararasi ogrenci belgesi) is visible: read the student number and the name printed on it.\n' +
+  '1. A card carrying a person\'s details is visible: a university student card (ogrenci karti), a student certificate (ogrenci belgesi), a Turkish national ID card (kimlik karti), a residence permit card (ikamet izni / yabanci kimlik), a driving licence or a passport data page. Read the full name printed on it, split into its parts, and read the student number when the card carries one.\n' +
   '2. A person\'s name is printed, written or engraved on the item itself, on a keychain, tag, label, bracelet, notebook cover or card holder.\n' +
+  'On a Turkish card the surname is printed beside "Soyadi / Surname", the given names beside "Adi / Given name(s)", and the father\'s name beside "Baba adi / Father\'s name". A residence permit prints the whole name on one line, surname last. When a part is not printed separately, take it from the order of the full name: first word the given name, last word the surname, the words in between the father\'s name and further given names.\n' +
+  'Never write any card number or ID number anywhere in your answer; only the name parts and, when the card is a student card, the student number.\n' +
   'Ignore brand names, shop names, model numbers, phone numbers, dates, "FindIt", the campus name, and any name that belongs to a company or a product. Ignore the faces of any people. Do not describe anything else in the photo.\n' +
-  'Reply only as JSON: {"hasIdentity": true or false, "source": "card" or "printed_name" or "", "studentNo": "<digits only, empty when there is none>", "nameAsPrinted": "<the name exactly as printed, empty when there is none>", "nameLatin": "<the same name written in Latin letters the way a Turkish record would spell it, empty when the name is already Latin or there is no name>", "confidence": <0 to 1>}\n' +
-  'Set hasIdentity to false when you are not sure, when the name is only a first name, or when the card number is not a 9-digit number.';
+  'Reply only as JSON: {"hasIdentity": true or false, "source": "card" or "printed_name" or "", "studentNo": "<digits only, empty when the card carries no student number>", "nameAsPrinted": "<the full name exactly as printed, empty when there is none>", "nameLatin": "<the same name written in Latin letters the way a Turkish record would spell it, empty when the name is already Latin or there is no name>", "given": "<given name(s) as printed>", "father": "<father\'s name as printed>", "family": "<surname as printed>", "confidence": <0 to 1>}\n' +
+  'Set hasIdentity to false when you are not sure, or when the only name in the photo is a single first name.';
 
 // One photo read. Returns { source, studentNo, names: [...] } or null.
 async function readIdentity(image) {
@@ -65,10 +67,15 @@ async function readIdentity(image) {
       const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 120);
       const studentNo = clean(out.studentNo).replace(/\D/g, '');
       const names = [clean(out.nameAsPrinted), clean(out.nameLatin)].filter((v, i, a) => v && a.indexOf(v) === i);
-      const source = clean(out.source);
-      if (source === 'card' && /^\d{6,12}$/.test(studentNo)) return { source: 'card', studentNo, names };
-      if (names.length) return { source: 'printed_name', studentNo: '', names };
-      if (/^\d{6,12}$/.test(studentNo)) return { source: 'card', studentNo, names: [] };
+      const parts = {
+        given: clean(out.given),
+        father: clean(out.father),
+        family: clean(out.family)
+      };
+      const source = clean(out.source) === 'card' ? 'card' : 'printed_name';
+      const hasParts = Boolean(parts.given || parts.father || parts.family);
+      if (source === 'card' && (names.length || hasParts)) return { source: 'card', studentNo, names, parts };
+      if (names.length || hasParts) return { source: 'printed_name', studentNo: '', names, parts };
       return null;
     } catch (e) {
       /* try the next model */
@@ -143,36 +150,89 @@ function nameScore(a, b) {
   return s;
 }
 
-// The one member this read points at, or null when nobody is close enough or two
-// people are equally close.
-function bestMember(db, read, ownerId) {
-  if (read.source === 'card' && read.studentNo) {
-    const hit = (db.users || []).find(u => u && u.role === 'member' && u.verified !== false && String(u.studentNo || '') === read.studentNo);
-    if (hit && hit.id !== ownerId) return { user: hit, score: 1, kind: 'card' };
-    return null;
+// The parts of the printed name, taken from the model when it gave them and from
+// the order of the full name when it did not: first word the given name, last word
+// the surname, the words between them the father's name.
+function cardParts(read) {
+  const p = read.parts || {};
+  let given = words(p.given), father = words(p.father), family = words(p.family);
+  if (!given.length || !family.length) {
+    const full = words((read.names && read.names[0]) || '');
+    if (full.length >= 2) {
+      if (!given.length) given = [full[0]];
+      if (!family.length) family = [full[full.length - 1]];
+      if (!father.length) father = full.slice(1, -1);
+    }
   }
+  return { given, father, family };
+}
+
+function sameWord(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 4 && b.length >= 4 && distance(a, b) <= 1) return true;
+  // A card prints "A." where the record holds "Ashraf": an initial is a match.
+  if (a.length === 1 && b.charAt(0) === a) return true;
+  if (b.length === 1 && a.charAt(0) === b) return true;
+  return false;
+}
+
+function everyIn(cardWords, recordWords) {
+  if (!cardWords.length || !recordWords.length) return false;
+  return cardWords.every((c) => recordWords.some((r) => sameWord(c, r)));
+}
+
+// The name decides: the father's name and the surname together make a match even
+// when the given name is written differently ("A Ashraf Fawzy Herz" on a student
+// card, "Abdelrahman Ashraf Fawzy Herz" on a residence permit). The whole name
+// matching is the high-confidence case.
+function nameTier(read, user) {
+  const record = words(user.name);
+  if (record.length < 2) return null;
+  const card = cardParts(read);
+  const givenOk = card.given.length ? everyIn(card.given, record) : false;
+  const familyOk = card.family.length ? everyIn(card.family, record) : false;
+  const tail = card.father.concat(card.family);
+  const tailOk = tail.length ? everyIn(tail, record) : false;
+  if (familyOk && tailOk && givenOk) return { score: 0.97, tier: 'probably' };
+  if (familyOk && tailOk) return { score: 0.8, tier: 'might' };
+  return null;
+}
+
+// The one member this read points at, or null when nobody is close enough or two
+// people are equally close. A student number never starts a match on its own: it
+// only lifts a match the name already made to the high-confidence wording.
+function bestMember(db, read, ownerId) {
   const rows = [];
   for (const u of db.users || []) {
     if (!u || u.role !== 'member' || u.verified === false || u.id === ownerId) continue;
-    let s = 0;
-    for (const name of read.names) s = Math.max(s, nameScore(name, u.name));
-    if (s > 0) rows.push({ user: u, score: s, kind: 'name' });
+    const byName = nameTier(read, u);
+    if (byName) { rows.push({ user: u, score: byName.score, tier: byName.tier, kind: 'name' }); continue; }
+    if (read.source !== 'card') {
+      let s = 0;
+      for (const name of read.names) s = Math.max(s, nameScore(name, u.name));
+      if (s > 0) rows.push({ user: u, score: s, tier: s >= PROBABLY ? 'probably' : 'might', kind: 'name' });
+    }
   }
   rows.sort((a, b) => b.score - a.score);
   if (!rows.length) return null;
   const top = rows[0];
-  if (top.score < MIGHT) return null;
+  if (top.tier !== 'probably' && top.score < MIGHT) return null;
   // Two members this close means the photo does not settle who it is.
   if (rows[1] && rows[1].user.id !== top.user.id && top.score - rows[1].score < 0.02) return null;
+  const number = String(read.studentNo || '');
+  if (/^\d{6,12}$/.test(number) && String(top.user.studentNo || '') === number) {
+    return { user: top.user, score: 1, tier: 'probably', kind: 'card' };
+  }
   return top;
 }
 
 function why(read, name, label) {
   if (read.source === 'card') {
     return {
-      en: 'The photo shows your student card.',
-      tr: 'Fotoğrafta öğrenci kartınız görünüyor.',
-      ar: 'الصورة تُظهر بطاقة الطالب الخاصة بك.'
+      en: 'The photo shows a card with your name on it.',
+      tr: 'Fotoğrafta adınızın yazdığı bir kart görünüyor.',
+      ar: 'الصورة تُظهر بطاقة تحمل اسمك.'
     };
   }
   const shown = name || '';
@@ -218,32 +278,32 @@ async function afterItemSaved(db, save, crypto, activity, item) {
       return;
     }
     const pct = Math.round(hit.score * 100);
-    const label = hit.score >= PROBABLY ? 'probably' : 'might';
+    const label = hit.tier === 'probably' ? 'probably' : 'might';
     const name = (read.names && read.names[0]) || hit.user.name || '';
     const text = why(read, name, label);
     db.idReads[item.id] = { at: new Date().toISOString(), found: true, userId: hit.user.id, score: hit.score, kind: hit.kind, label };
     push(db, crypto, {
       userId: hit.user.id, kind: 'identity', itemId: item.id, score: pct, urgent: false, link: { page: 'item', id: item.id },
       en: {
-        title: (label === 'probably' ? 'This is probably yours' : 'This might be yours') + ' (' + pct + '%)',
+        title: (label === 'probably' ? 'You have very likely found your card' : 'This card may be yours') + ' (' + pct + '%)',
         body: 'Someone posted a "' + item.title + '" at ' + item.location + '. ' + text.en + ' Open it to check and claim it.'
       },
       tr: {
-        title: (label === 'probably' ? 'Bu muhtemelen sizin' : 'Bu sizin olabilir') + ' (%' + pct + ')',
+        title: (label === 'probably' ? 'Kartınızı büyük olasılıkla buldunuz' : 'Bu kart sizin olabilir') + ' (%' + pct + ')',
         body: '"' + item.title + '" için ' + item.location + ' konumunda bir ilan var. ' + text.tr + ' Kontrol edip sahiplenmek için açın.'
       },
       ar: {
-        title: (label === 'probably' ? 'هذا على الأرجح لك' : 'هذا قد يكون لك') + ' (' + pct + '%)',
+        title: (label === 'probably' ? 'من المرجح جداً أنك وجدت بطاقتك' : 'قد تكون هذه البطاقة لك') + ' (' + pct + '%)',
         body: 'نُشر إعلان "' + item.title + '" في ' + item.location + '. ' + text.ar + ' افتحه للتأكد والمطالبة به.'
       }
     });
     const mail = await require('./alerts').sendMail(
       accountEmail(db, hit.user.id),
-      'FindIt: ' + (label === 'probably' ? 'this is probably yours' : 'this might be yours') + ' - "' + item.title + '"',
-      (label === 'probably' ? 'This is probably yours' : 'This might be yours') + ' (' + pct + '%).\n\n' +
+      'FindIt: ' + (label === 'probably' ? 'you have very likely found your card' : 'this card may be yours') + ' - "' + item.title + '"',
+      (label === 'probably' ? 'You have very likely found your card' : 'This card may be yours') + ' (' + pct + '%).\n\n' +
       'A "' + item.title + '" was posted at ' + item.location + '.\n' + text.en + '\n\n' +
       'Open FindIt to check it and claim it: ' + SITE + '\n\n' +
-      'You get this email because your name or student number appears in the photo of a report on FindIt.'
+      'You get this email because the name on the card in that report matches the name on your FindIt account.'
     );
     if (activity) activity(db, null, 'Identity match', (item.title || '') + ' - ' + (hit.user.name || '') + ' (' + pct + '%) ' + (mail.ok ? 'email sent' : 'email ' + mail.reason));
     save(db);
