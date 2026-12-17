@@ -89,8 +89,11 @@ async function api(req,res,url){const route=url.pathname;try{let db;try{db=load(
 if(user?.role==='guest'){
   if(!guest)return json(res,403,{error:'Scan the security desk QR again.'});
   const rooms=route==='/api/guest/rooms'&&req.method==='GET';
+  // The desk's page covers a number on the photo before it posts, so it needs the
+  // same redaction step the main form uses.
+  const redact=route==='/api/redact/detect'&&req.method==='POST';
   const publish=route==='/api/items'&&req.method==='POST'&&/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')&&req.headers['sec-fetch-site']!=='cross-site';
-  if(!rooms&&!publish)return json(res,403,{error:'This security-desk link can only publish a found item.'});
+  if(!rooms&&!redact&&!publish)return json(res,403,{error:'This security-desk link can only publish a found item.'});
 }else if(route==='/api/guest/rooms')return json(res,403,{error:'Scan the security desk QR.'});
 const claimRoute=route.match(/^\/api\/items\/([^/]+)\/proofs$/);
 if(claimRoute&&db.items.some(x=>x.id===claimRoute[1]&&x.guest===true))return json(res,403,{error:'This item must be claimed at the security desk.'});
@@ -216,7 +219,7 @@ if(url.pathname==='/guest.html'&&req.method==='GET'){
 }
 if(url.pathname.startsWith('/api/')){const safe=p=>p.catch(e=>{console.error('API fatal',url.pathname,e&&e.message);if(!res.headersSent){try{json(res,500,{error:'Something went wrong. Please try again.'})}catch(_){}}});if(req.method==='GET'||url.pathname==='/api/ai/chat'||url.pathname==='/api/ai/chat/stream'||url.pathname==='/api/ai/translate')return safe(api(req,res,url));return safe(enqueue(()=>api(req,res,url)))}
 if(req.method!=='GET')return json(res,405,{error:'Method not allowed'});let dp;try{dp=url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)}catch(_){return json(res,400,{error:'Bad request'})}
-const guestAssets=new Set(['/assets/favicon.svg','/css/style.css','/css/palettes.css','/js/theme-boot.js','/js/guest-post.js']);
+const guestAssets=new Set(['/assets/favicon.svg','/css/style.css','/css/palettes.css','/js/theme-boot.js','/js/guest-post.js','/js/redact.js']);
 if(guestCookie(req)&&url.pathname!=='/guest.html'&&!guestAssets.has(dp)){
  try{if(guestFromCookie(req,load()))return guestRestriction(res,'Misafir oturumunda yalnızca bulunan eşya bildirilebilir. Normal siteye dönmek için misafir oturumunu kapatın.');}
  catch(e){return guestRestriction(res,'Misafir oturumu doğrulanamadı. Normal siteye dönmek için misafir oturumunu kapatın.');}
