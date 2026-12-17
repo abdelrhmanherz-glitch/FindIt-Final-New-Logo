@@ -180,13 +180,9 @@ function merge(a, b) {
   });
   add(a.boxes);
   add(b.boxes);
-  const area = a.area && b.area
-    ? (a.area.w * a.area.h >= b.area.w * b.area.h ? a.area : b.area)
-    : (a.area || b.area);
   return {
     isCard: a.isCard || b.isCard,
     boxes: boxes.slice(0, MAX_BOXES),
-    area,
     rotation: a.rotation || b.rotation || 0
   };
 }
@@ -233,28 +229,21 @@ module.exports = async function (route, req, res, db, h) {
     }
     if (!out) return json(res, 200, { ok: false, reason: 'busy', boxes: [] }), true;
 
-    // The number block the model marked, when it is a believable size for a card.
-    const area = out.area && out.area.w * out.area.h <= 0.45 ? out.area : null;
-    const inside = (small, big) => big && small &&
-      small.x >= big.x - 0.02 && small.y >= big.y - 0.02 &&
-      small.x + small.w <= big.x + big.w + 0.02 && small.y + small.h <= big.y + big.h + 0.02;
+    // Only the number itself is covered. A box bigger than a small share of the
+    // picture is not a number, it is the model drawing around half the card, and
+    // covering that hides the name and the photograph the report needs. Such a box
+    // is thrown away and the other reading is trusted instead.
+    const MAX_AREA = 0.06;
+    const boxes = (out.boxes || []).filter((b) => b && b.w * b.h <= MAX_AREA);
 
-    // A card we could not read a single number off still gets its number strip
-    // covered: the model's own block when it gave one, otherwise the strip in the
-    // card's own direction, so a sideways card is covered sideways.
-    if (out.isCard && !out.boxes.length) {
-      const strip = area || (out.rotation === 90 || out.rotation === 270
-        ? { x: 0.58, y: 0.03, w: 0.26, h: 0.94 }
-        : { x: 0.03, y: 0.58, w: 0.94, h: 0.26 });
+    // A card with no usable box still gets one thin strip along the number line, in
+    // the card's own direction, so a sideways card is covered sideways. It is one
+    // line tall, never a block over the whole card.
+    if (out.isCard && !boxes.length) {
+      const strip = (out.rotation === 90 || out.rotation === 270)
+        ? { x: 0.58, y: 0.03, w: 0.13, h: 0.94 }
+        : { x: 0.03, y: 0.62, w: 0.94, h: 0.09 };
       return json(res, 200, { ok: true, isCard: true, fallback: true, boxes: [strip] }), true;
-    }
-
-    // Boxes that sit inside the block the model marked are widened to the block
-    // itself: one box on a card whose numbers run in a column is exactly how the
-    // digits below it stayed readable.
-    let boxes = out.boxes;
-    if (out.isCard && area && boxes.length && boxes.every((b) => inside(b, area))) {
-      boxes = boxes.concat([area]);
     }
     return json(res, 200, { ok: true, isCard: out.isCard, fallback: false, boxes }), true;
   }
