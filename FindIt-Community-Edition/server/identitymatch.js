@@ -302,7 +302,7 @@ async function afterItemSaved(db, save, crypto, activity, item) {
       'FindIt: ' + (label === 'probably' ? 'you have very likely found your card' : 'this card may be yours') + ' - "' + item.title + '"',
       (label === 'probably' ? 'You have very likely found your card' : 'This card may be yours') + ' (' + pct + '%).\n\n' +
       'A "' + item.title + '" was posted at ' + item.location + '.\n' + text.en + '\n\n' +
-      'Open FindIt to check it and claim it: ' + SITE + '\n\n' +
+      'Open FindIt to check it and claim it: ' + SITE + '/?item=' + encodeURIComponent(item.id) + '\n\n' +
       'You get this email because the name on the card in that report matches the name on your FindIt account.'
     );
     if (activity) activity(db, null, 'Identity match', (item.title || '') + ' - ' + (hit.user.name || '') + ' (' + pct + '%) ' + (mail.ok ? 'email sent' : 'email ' + mail.reason));
